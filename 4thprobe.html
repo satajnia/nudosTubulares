@@ -1,0 +1,653 @@
+```html
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Comparativa 3D: Plano vs Niveles</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Three.js r128 -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <!-- OrbitControls r128 -->
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <!-- Fuente Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            margin: 0;
+            overflow: hidden;
+            background-color: #060a12;
+            color: #e2e8f0;
+            user-select: none;
+            touch-action: none;
+        }
+        canvas {
+            display: block;
+            width: 100vw;
+            height: 100vh;
+            outline: none;
+        }
+        input[type="range"] {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 100%;
+            height: 5px;
+            border-radius: 999px;
+            background: rgba(148, 163, 184, 0.25);
+            outline: none;
+        }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 15px;
+            height: 15px;
+            border-radius: 50%;
+            background: #38bdf8;
+            cursor: pointer;
+            box-shadow: 0 0 10px rgba(56, 189, 248, 0.75);
+            transition: transform 0.15s ease;
+        }
+        input[type="range"]::-webkit-slider-thumb:hover {
+            transform: scale(1.18);
+        }
+        .panel-scroll::-webkit-scrollbar {
+            width: 4px;
+        }
+        .panel-scroll::-webkit-scrollbar-thumb {
+            background: rgba(148, 163, 184, 0.3);
+            border-radius: 4px;
+        }
+    </style>
+</head>
+<body class="relative w-screen h-screen overflow-hidden bg-slate-950">
+
+    <!-- Contenedor del Canvas 3D -->
+    <div id="canvas-container" class="absolute inset-0 w-full h-full"></div>
+
+    <!-- Cabecera superior izquierda -->
+    <div class="absolute top-4 left-4 z-20 pointer-events-none flex flex-col gap-1.5">
+        <div class="inline-flex items-center gap-2.5 bg-slate-900/80 backdrop-blur-md border border-slate-700/60 px-4 py-2.5 rounded-2xl shadow-xl">
+            <span class="w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse shadow-[0_0_8px_#fbbf24]"></span>
+            <div>
+                <h1 class="text-sm sm:text-base font-semibold tracking-tight text-white leading-tight">Comparativa 3D: Plano vs Niveles</h1>
+                <p class="text-[10px] sm:text-[11px] text-slate-400">Azul + Verde + Amarillo transversal + 2 Tangentes · Tubos Ø 8 m</p>
+            </div>
+        </div>
+        <div id="status-badge" class="inline-flex w-fit items-center bg-slate-900/65 backdrop-blur-md border border-slate-700/40 px-3 py-1 rounded-xl text-[11px] text-sky-300 font-medium">
+            Modo: Todo en Plano (Cota 0) · Vista Órbita 3D
+        </div>
+    </div>
+
+    <!-- Tarjeta inferior compacta con datos en vivo -->
+    <div class="absolute bottom-4 left-4 right-4 sm:right-auto z-20 pointer-events-none bg-slate-900/82 backdrop-blur-md border border-slate-700/60 rounded-2xl px-4 py-3 shadow-xl flex items-center justify-between sm:justify-start gap-4 sm:gap-6">
+        <div>
+            <div class="text-[10px] uppercase tracking-wider text-amber-400/90 font-medium">Anillo Amarillo</div>
+            <div id="metric-yellow" class="text-base sm:text-lg font-bold font-mono text-amber-300 leading-tight">-- m</div>
+        </div>
+        <div class="w-px h-8 bg-slate-700/60"></div>
+        <div>
+            <div class="text-[10px] uppercase tracking-wider text-slate-400 font-medium">Total Módulo</div>
+            <div id="metric-total" class="text-base sm:text-lg font-bold font-mono text-sky-300 leading-tight">-- m</div>
+        </div>
+        <div class="w-px h-8 bg-slate-700/60"></div>
+        <div>
+            <div class="text-[10px] uppercase tracking-wider text-slate-400 font-medium">Dif. de Altura</div>
+            <div id="metric-height" class="text-base sm:text-lg font-bold font-mono text-emerald-400 leading-tight">0.0 m</div>
+        </div>
+    </div>
+
+    <!-- Botón para plegar/desplegar controles en la esquina superior derecha -->
+    <button id="toggle-panel-btn" class="absolute top-4 right-4 z-30 flex items-center gap-2 bg-slate-900/85 hover:bg-slate-800/95 backdrop-blur-md border border-slate-700/70 text-slate-100 px-3.5 py-2 rounded-xl shadow-lg transition-all text-xs font-medium cursor-pointer">
+        <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 text-sky-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" />
+        </svg>
+        <span id="toggle-text">Controles</span>
+    </button>
+
+    <!-- Panel minimalista de controles -->
+    <aside id="control-panel" class="absolute top-16 right-4 z-20 w-[calc(100vw-2rem)] max-w-[300px] max-h-[calc(100vh-8rem)] overflow-y-auto panel-scroll bg-slate-900/88 backdrop-blur-xl border border-slate-700/60 rounded-2xl p-4 shadow-2xl transition-all duration-300 space-y-4">
+
+        <!-- Botones rápidos de modo -->
+        <div>
+            <label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-400 mb-1.5">Modo de Estructura</label>
+            <div class="grid grid-cols-1 gap-1.5">
+                <button id="btn-flat" class="py-2 px-3 rounded-xl text-xs font-medium transition-all bg-sky-500 text-white shadow cursor-pointer text-left flex items-center justify-between">
+                    <span>Todo en Plano (Cota 0)</span>
+                    <span class="text-[10px] font-mono opacity-80">0 m</span>
+                </button>
+                <button id="btn-levels" class="py-2 px-3 rounded-xl text-xs font-medium transition-all bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 cursor-pointer text-left flex items-center justify-between">
+                    <span>Separado por Niveles (3D)</span>
+                    <span class="text-[10px] font-mono text-amber-300">9.0 m</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- Deslizador de separación entre niveles (0 m a 16 m) -->
+        <div class="p-3 rounded-xl bg-slate-800/50 border border-slate-700/50 space-y-2">
+            <div class="flex justify-between items-center text-xs">
+                <span class="text-slate-200 font-medium">Separación entre niveles</span>
+                <span id="val-sep" class="font-mono text-amber-300 font-semibold">0.0 m</span>
+            </div>
+            <input id="slider-sep" type="range" min="0" max="16" step="0.5" value="0">
+            <p class="text-[10px] text-slate-400 leading-snug">
+                Eleva suavemente el <strong class="text-amber-300">Anillo Amarillo</strong> y desfasa las <strong class="text-rose-300">Tangentes</strong> para evaluar cruces libres (Ø 8 m).
+            </p>
+        </div>
+
+        <!-- Vista de cámara -->
+        <div>
+            <label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-400 mb-1.5">Vista de Cámara</label>
+            <div class="grid grid-cols-2 gap-1.5 bg-slate-950/60 p-1 rounded-xl border border-slate-800">
+                <button id="cam-orbit" class="py-1.5 px-2 rounded-lg text-xs font-medium transition-all bg-slate-700 text-white shadow cursor-pointer">
+                    Órbita 3D
+                </button>
+                <button id="cam-top" class="py-1.5 px-2 rounded-lg text-xs font-medium transition-all text-slate-300 hover:text-white cursor-pointer">
+                    Planta 2D (Cenital)
+                </button>
+            </div>
+        </div>
+
+        <!-- Visibilidad -->
+        <div class="space-y-2.5 pt-1 border-t border-slate-700/60">
+            <label class="flex items-center justify-between cursor-pointer">
+                <span class="text-xs text-slate-300">Tangentes exteriores</span>
+                <input id="toggle-tangents" type="checkbox" checked class="sr-only peer">
+                <div class="w-9 h-5 bg-slate-700 rounded-full peer peer-checked:bg-rose-500 relative transition-colors after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-4"></div>
+            </label>
+            <label class="flex items-center justify-between cursor-pointer">
+                <span class="text-xs text-slate-300">Nodos / Galerías</span>
+                <input id="toggle-nodes" type="checkbox" checked class="sr-only peer">
+                <div class="w-9 h-5 bg-slate-700 rounded-full peer peer-checked:bg-emerald-500 relative transition-colors after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-4"></div>
+            </label>
+        </div>
+
+        <!-- Opacidad de los tubos -->
+        <div class="pt-1 border-t border-slate-700/60 space-y-1.5">
+            <div class="flex justify-between text-xs">
+                <span class="text-slate-300 font-medium">Opacidad de los tubos</span>
+                <span id="val-opacity" class="font-mono text-sky-300">78%</span>
+            </div>
+            <input id="slider-opacity" type="range" min="0.15" max="1" step="0.05" value="0.78">
+        </div>
+
+        <!-- Leyenda compacta -->
+        <div class="pt-2 border-t border-slate-700/60 grid grid-cols-2 gap-1.5 text-[10px] text-slate-300">
+            <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-cyan-400"></span>Azul / Cian</span>
+            <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>Verde / Esmeralda</span>
+            <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-amber-400"></span>Amarillo (transv.)</span>
+            <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-rose-400"></span>Tangentes (rosa)</span>
+        </div>
+    </aside>
+
+    <script>
+        /**
+         * Constantes geométricas exactas del boceto
+         * Diámetro de tubo = 8.0 m -> Radio = 4.0 m
+         */
+        const TUBE_RADIUS = 4.0;
+
+        // Centros de los dos anillos ovalados escalonados en diagonal
+        const BLUE_CENTER = new THREE.Vector2(-26, -10);   // Izquierda, más arriba
+        const GREEN_CENTER = new THREE.Vector2(26, 10);    // Derecha, más abajo
+
+        // Dimensiones de los óvalos tipo pista de atletismo (Azul y Verde)
+        const OVAL_STRAIGHT = 52.0;
+        const OVAL_RADIUS = 22.0;
+
+        // Colores armónicos
+        const COLORS = {
+            blue: 0x06b6d4,    // Azul/Cian
+            green: 0x10b981,   // Verde/Esmeralda
+            yellow: 0xfbbf24,  // Amarillo
+            tangent: 0xfb7185, // Rosa/Coral
+            node: 0xe2e8f0     // Galería translúcida clara
+        };
+
+        let scene, camera, renderer, controls;
+        let blueMesh, greenMesh, yellowGroup, yellowMesh;
+        let tangentsGroup, nodesGroup;
+        let blueCurve, greenCurve, yellowCurve, topTangentCurve, bottomTangentCurve;
+        let yellowMaterial, blueMaterial, greenMaterial, tangentMaterial, nodeMaterial;
+        let intersectionCoords = []; // Posiciones XZ de los cruces para actualizar altura de nodos
+
+        const state = {
+            targetSeparation: 0.0,   // Desplazamiento objetivo en metros (0 a 16)
+            currentSeparation: 0.0,  // Desplazamiento interpolado suave
+            opacity: 0.78,
+            showTangents: true,
+            showNodes: true,
+            cameraMode: 'orbit',     // 'orbit' | 'top'
+            panelOpen: window.innerWidth >= 640 // Plegado por defecto en móvil
+        };
+
+        /**
+         * Genera una curva cerrada tipo pista de atletismo (estadio) en el plano XZ
+         * orientada verticalmente (tramos largos a lo largo de Z)
+         */
+        function createStadiumCurve(centerXZ, straightLen, radius, rotationRad = 0) {
+            const pts = [];
+            const halfL = straightLen * 0.5;
+            const arcSteps = 24;
+            const straightSteps = 12;
+
+            const pushLocal = (lx, lz) => {
+                const cosA = Math.cos(rotationRad);
+                const sinA = Math.sin(rotationRad);
+                const wx = lx * cosA - lz * sinA + centerXZ.x;
+                const wz = lx * sinA + lz * cosA + centerXZ.y;
+                pts.push(new THREE.Vector3(wx, TUBE_RADIUS, wz));
+            };
+
+            // Recta derecha (+X -> de -halfL a +halfL)
+            for (let i = 0; i < straightSteps; i++) {
+                pushLocal(radius, -halfL + (i / straightSteps) * straightLen);
+            }
+            // Semicírculo inferior (+Z)
+            for (let i = 0; i < arcSteps; i++) {
+                const a = (i / arcSteps) * Math.PI;
+                pushLocal(radius * Math.cos(a), halfL + radius * Math.sin(a));
+            }
+            // Recta izquierda (-X -> de +halfL a -halfL)
+            for (let i = 0; i < straightSteps; i++) {
+                pushLocal(-radius, halfL - (i / straightSteps) * straightLen);
+            }
+            // Semicírculo superior (-Z)
+            for (let i = 0; i < arcSteps; i++) {
+                const a = Math.PI + (i / arcSteps) * Math.PI;
+                pushLocal(radius * Math.cos(a), -halfL + radius * Math.sin(a));
+            }
+
+            return new THREE.CatmullRomCurve3(pts, true, 'centripetal');
+        }
+
+        /**
+         * Inicializa la escena Three.js
+         */
+        function init() {
+            const container = document.getElementById('canvas-container');
+
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x060a12);
+            scene.fog = new THREE.FogExp2(0x060a12, 0.0019);
+
+            camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.2, 1000);
+            camera.position.set(85, 95, 118);
+
+            renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            renderer.toneMapping = THREE.ACESFilmicToneMapping;
+            renderer.toneMappingExposure = 1.12;
+            container.appendChild(renderer.domElement);
+
+            controls = new THREE.OrbitControls(camera, renderer.domElement);
+            controls.enableDamping = true;
+            controls.dampingFactor = 0.06;
+            controls.maxPolarAngle = Math.PI / 2 - 0.01;
+            controls.maxDistance = 420;
+            controls.minDistance = 12;
+            controls.target.set(0, 4, 0);
+
+            // Iluminación limpia y arquitectónica
+            scene.add(new THREE.HemisphereLight(0xe0f2fe, 0x0f172a, 0.95));
+
+            const keyLight = new THREE.DirectionalLight(0xffffff, 1.25);
+            keyLight.position.set(110, 180, 90);
+            scene.add(keyLight);
+
+            const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.65);
+            rimLight.position.set(-120, 70, -100);
+            scene.add(rimLight);
+
+            createMetricGrid();
+            buildStructure();
+            syncPanelVisibility();
+            bindUI();
+
+            window.addEventListener('resize', onWindowResize);
+            animate();
+        }
+
+        /**
+         * Cuadrícula métrica sutil (cada 10 m y divisiones principales cada 50 m)
+         */
+        function createMetricGrid() {
+            const size = 350;
+            const grid10 = new THREE.GridHelper(size, size / 10, 0x1e293b, 0x0e1729);
+            grid10.position.y = 0.01;
+            scene.add(grid10);
+
+            const grid50 = new THREE.GridHelper(size, size / 50, 0x38bdf8, 0x1e3a5f);
+            grid50.position.y = 0.03;
+            grid50.material.opacity = 0.4;
+            grid50.material.transparent = true;
+            scene.add(grid50);
+
+            const floorGeo = new THREE.PlaneGeometry(size, size);
+            const floorMat = new THREE.MeshBasicMaterial({ color: 0x070d19, side: THREE.DoubleSide });
+            const floor = new THREE.Mesh(floorGeo, floorMat);
+            floor.rotation.x = -Math.PI / 2;
+            floor.position.y = -0.04;
+            scene.add(floor);
+        }
+
+        /**
+         * Construye los 3 anillos, las 2 tangentes exteriores y los nodos de conexión
+         */
+        function buildStructure() {
+            const makeMat = (hex) => new THREE.MeshStandardMaterial({
+                color: hex,
+                metalness: 0.24,
+                roughness: 0.34,
+                transparent: true,
+                opacity: state.opacity,
+                side: THREE.DoubleSide
+            });
+
+            blueMaterial = makeMat(COLORS.blue);
+            greenMaterial = makeMat(COLORS.green);
+            yellowMaterial = makeMat(COLORS.yellow);
+            tangentMaterial = makeMat(COLORS.tangent);
+            nodeMaterial = new THREE.MeshStandardMaterial({
+                color: COLORS.node,
+                metalness: 0.3,
+                roughness: 0.22,
+                transparent: true,
+                opacity: Math.min(0.62, state.opacity * 0.72),
+                side: THREE.DoubleSide
+            });
+
+            // 1. Anillo Azul (izquierda, más arriba en Z negativo)
+            blueCurve = createStadiumCurve(BLUE_CENTER, OVAL_STRAIGHT, OVAL_RADIUS, 0);
+            blueMesh = new THREE.Mesh(new THREE.TubeGeometry(blueCurve, 180, TUBE_RADIUS, 22, true), blueMaterial);
+            scene.add(blueMesh);
+
+            // 2. Anillo Verde (derecha, más abajo en Z positivo)
+            greenCurve = createStadiumCurve(GREEN_CENTER, OVAL_STRAIGHT, OVAL_RADIUS, 0);
+            greenMesh = new THREE.Mesh(new THREE.TubeGeometry(greenCurve, 180, TUBE_RADIUS, 22, true), greenMaterial);
+            scene.add(greenMesh);
+
+            // 3. Anillo Amarillo girado y estirado transversalmente (paralelo a la diagonal Azul -> Verde)
+            const dx = GREEN_CENTER.x - BLUE_CENTER.x;
+            const dz = GREEN_CENTER.y - BLUE_CENTER.y;
+            const diagDist = Math.hypot(dx, dz); // ≈ 55.7 m entre centros
+            const diagAngle = Math.atan2(dz, dx); // Ángulo de la diagonal
+
+            // Longitud estirada para que sus semicírculos alcancen los bordes exteriores del azul y verde
+            const yellowStraight = diagDist + 4.0;
+            const yellowRadius = 21.0;
+
+            // Rotación transversal: la curva base es larga en Z, así que la giramos para alinear Z con (dx, dz)
+            const yellowRot = Math.atan2(dx, dz);
+            yellowCurve = createStadiumCurve(new THREE.Vector2(0, 0), yellowStraight, yellowRadius, yellowRot);
+
+            yellowGroup = new THREE.Group();
+            yellowMesh = new THREE.Mesh(new THREE.TubeGeometry(yellowCurve, 200, TUBE_RADIUS, 22, true), yellowMaterial);
+            yellowGroup.add(yellowMesh);
+            scene.add(yellowGroup);
+
+            // 4. Dos tangentes envolventes (superior e inferior) en color rosa/coral
+            tangentsGroup = new THREE.Group();
+
+            // Vector unitario a lo largo de la diagonal y su perpendicular (hacia arriba/abajo)
+            const ux = dx / diagDist;
+            const uz = dz / diagDist;
+
+            // Tangente superior: conecta la parte superior del Azul con la parte superior del Verde
+            const topStart = new THREE.Vector3(BLUE_CENTER.x, TUBE_RADIUS, BLUE_CENTER.y - (OVAL_STRAIGHT * 0.5 + OVAL_RADIUS));
+            const topEnd = new THREE.Vector3(GREEN_CENTER.x, TUBE_RADIUS, GREEN_CENTER.y - (OVAL_STRAIGHT * 0.5 + OVAL_RADIUS));
+            const topMid1 = topStart.clone().lerp(topEnd, 0.33).add(new THREE.Vector3(-ux * 2, 0, -4));
+            const topMid2 = topStart.clone().lerp(topEnd, 0.67).add(new THREE.Vector3(ux * 2, 0, -4));
+            topTangentCurve = new THREE.CatmullRomCurve3([topStart, topMid1, topMid2, topEnd]);
+
+            const topTanMesh = new THREE.Mesh(new THREE.TubeGeometry(topTangentCurve, 80, TUBE_RADIUS * 0.92, 18, false), tangentMaterial);
+            topTanMesh.name = 'topTangent';
+            tangentsGroup.add(topTanMesh);
+
+            // Tangente inferior: conecta la parte inferior del Azul con la parte inferior del Verde
+            const botStart = new THREE.Vector3(BLUE_CENTER.x, TUBE_RADIUS, BLUE_CENTER.y + (OVAL_STRAIGHT * 0.5 + OVAL_RADIUS));
+            const botEnd = new THREE.Vector3(GREEN_CENTER.x, TUBE_RADIUS, GREEN_CENTER.y + (OVAL_STRAIGHT * 0.5 + OVAL_RADIUS));
+            const botMid1 = botStart.clone().lerp(botEnd, 0.33).add(new THREE.Vector3(-ux * 2, 0, 4));
+            const botMid2 = botStart.clone().lerp(botEnd, 0.67).add(new THREE.Vector3(ux * 2, 0, 4));
+            bottomTangentCurve = new THREE.CatmullRomCurve3([botStart, botMid1, botMid2, botEnd]);
+
+            const botTanMesh = new THREE.Mesh(new THREE.TubeGeometry(bottomTangentCurve, 80, TUBE_RADIUS * 0.92, 18, false), tangentMaterial);
+            botTanMesh.name = 'bottomTangent';
+            tangentsGroup.add(botTanMesh);
+
+            scene.add(tangentsGroup);
+
+            // 5. Detectar cruces en planta entre el Anillo Amarillo y los otros dos (Azul y Verde)
+            nodesGroup = new THREE.Group();
+            detectCrossings();
+            rebuildNodeMeshes(0);
+            scene.add(nodesGroup);
+
+            // 6. Actualizar tarjeta inferior con longitudes reales
+            const lenBlue = blueCurve.getLength();
+            const lenGreen = greenCurve.getLength();
+            const lenYellow = yellowCurve.getLength();
+            const lenTangents = topTangentCurve.getLength() + bottomTangentCurve.getLength();
+            const totalLen = lenBlue + lenGreen + lenYellow + lenTangents;
+
+            document.getElementById('metric-yellow').textContent = `${Math.round(lenYellow)} m`;
+            document.getElementById('metric-total').textContent = `${Math.round(totalLen)} m`;
+        }
+
+        /**
+         * Detecta los puntos XZ donde el anillo amarillo cruza al azul o al verde
+         */
+        function detectCrossings() {
+            intersectionCoords = [];
+            const ptsYellow = yellowCurve.getPoints(220);
+            const otherCurves = [blueCurve, greenCurve];
+            const threshold = 3.2;
+            const mergeDist = 14.0;
+
+            otherCurves.forEach(other => {
+                const ptsOther = other.getPoints(200);
+                for (let i = 0; i < ptsYellow.length; i++) {
+                    for (let j = 0; j < ptsOther.length; j++) {
+                        const d = Math.hypot(ptsYellow[i].x - ptsOther[j].x, ptsYellow[i].z - ptsOther[j].z);
+                        if (d < threshold) {
+                            const mx = (ptsYellow[i].x + ptsOther[j].x) * 0.5;
+                            const mz = (ptsYellow[i].z + ptsOther[j].z) * 0.5;
+                            if (!intersectionCoords.some(c => Math.hypot(c.x - mx, c.z - mz) < mergeDist)) {
+                                intersectionCoords.push({ x: mx, z: mz });
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        /**
+         * Construye pequeñas galerías translúcidas que se estiran en vertical según la separación
+         */
+        function rebuildNodeMeshes(sepY) {
+            while (nodesGroup.children.length > 0) {
+                const obj = nodesGroup.children[0];
+                if (obj.geometry) obj.geometry.dispose();
+                nodesGroup.remove(obj);
+            }
+
+            const midY = TUBE_RADIUS + sepY * 0.5;
+            const totalH = Math.max(TUBE_RADIUS * 1.9, sepY + TUBE_RADIUS * 1.7);
+
+            intersectionCoords.forEach(pt => {
+                if (sepY < 1.2) {
+                    // En plano (Cota 0): galería circular limpia y baja
+                    const geo = new THREE.CylinderGeometry(6.0, 6.2, TUBE_RADIUS * 2.05, 24);
+                    const mesh = new THREE.Mesh(geo, nodeMaterial);
+                    mesh.position.set(pt.x, TUBE_RADIUS, pt.z);
+                    nodesGroup.add(mesh);
+                } else {
+                    // Separado por niveles: pequeña galería/conector vertical translúcido
+                    const geo = new THREE.CylinderGeometry(5.2, 5.2, totalH, 24);
+                    const mesh = new THREE.Mesh(geo, nodeMaterial);
+                    mesh.position.set(pt.x, midY, pt.z);
+                    nodesGroup.add(mesh);
+
+                    // Aro sutil en la base y techo para lectura arquitectónica clara
+                    const ringGeo = new THREE.TorusGeometry(5.2, 0.25, 10, 28);
+                    const ringMat = new THREE.MeshBasicMaterial({ color: 0x34d399, transparent: true, opacity: 0.65 });
+
+                    const rBot = new THREE.Mesh(ringGeo, ringMat);
+                    rBot.rotation.x = Math.PI / 2;
+                    rBot.position.set(pt.x, TUBE_RADIUS, pt.z);
+                    nodesGroup.add(rBot);
+
+                    const rTop = new THREE.Mesh(ringGeo, ringMat);
+                    rTop.rotation.x = Math.PI / 2;
+                    rTop.position.set(pt.x, TUBE_RADIUS + sepY, pt.z);
+                    nodesGroup.add(rTop);
+                }
+            });
+
+            nodesGroup.visible = state.showNodes;
+        }
+
+        function setCameraMode(mode) {
+            state.cameraMode = mode;
+            const btnOrbit = document.getElementById('cam-orbit');
+            const btnTop = document.getElementById('cam-top');
+
+            const activeCls = 'py-1.5 px-2 rounded-lg text-xs font-medium transition-all bg-slate-700 text-white shadow cursor-pointer';
+            const idleCls = 'py-1.5 px-2 rounded-lg text-xs font-medium transition-all text-slate-300 hover:text-white cursor-pointer';
+
+            btnOrbit.className = mode === 'orbit' ? activeCls : idleCls;
+            btnTop.className = mode === 'top' ? activeCls : idleCls;
+
+            if (mode === 'orbit') {
+                controls.enableRotate = true;
+                camera.position.set(85, 95, 118);
+                controls.target.set(0, 4 + state.targetSeparation * 0.4, 0);
+            } else {
+                controls.enableRotate = false;
+                camera.position.set(0, 195, 0.1);
+                controls.target.set(0, 0, 0);
+            }
+            controls.update();
+            updateStatusBadge();
+        }
+
+        function setSeparationMode(val) {
+            state.targetSeparation = val;
+            document.getElementById('slider-sep').value = val;
+            document.getElementById('val-sep').textContent = `${val.toFixed(1)} m`;
+
+            const btnFlat = document.getElementById('btn-flat');
+            const btnLevels = document.getElementById('btn-levels');
+
+            if (val <= 0.1) {
+                btnFlat.className = 'py-2 px-3 rounded-xl text-xs font-medium transition-all bg-sky-500 text-white shadow cursor-pointer text-left flex items-center justify-between';
+                btnLevels.className = 'py-2 px-3 rounded-xl text-xs font-medium transition-all bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 cursor-pointer text-left flex items-center justify-between';
+            } else {
+                btnFlat.className = 'py-2 px-3 rounded-xl text-xs font-medium transition-all bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 cursor-pointer text-left flex items-center justify-between';
+                btnLevels.className = 'py-2 px-3 rounded-xl text-xs font-medium transition-all bg-amber-500 text-slate-950 font-semibold shadow cursor-pointer text-left flex items-center justify-between';
+            }
+            updateStatusBadge();
+        }
+
+        function updateStatusBadge() {
+            const structTxt = state.targetSeparation <= 0.1
+                ? 'Todo en Plano (Cota 0)'
+                : `Separado por Niveles (${state.targetSeparation.toFixed(1)} m)`;
+            const camTxt = state.cameraMode === 'orbit' ? 'Vista Órbita 3D' : 'Planta 2D (Cenital)';
+            document.getElementById('status-badge').textContent = `Modo: ${structTxt} · ${camTxt}`;
+        }
+
+        function syncPanelVisibility() {
+            const panel = document.getElementById('control-panel');
+            const text = document.getElementById('toggle-text');
+            if (state.panelOpen) {
+                panel.classList.remove('opacity-0', 'translate-x-4', 'pointer-events-none');
+                text.textContent = 'Ocultar';
+            } else {
+                panel.classList.add('opacity-0', 'translate-x-4', 'pointer-events-none');
+                text.textContent = 'Controles';
+            }
+        }
+
+        function bindUI() {
+            document.getElementById('btn-flat').addEventListener('click', () => setSeparationMode(0));
+            document.getElementById('btn-levels').addEventListener('click', () => setSeparationMode(9.0));
+
+            document.getElementById('slider-sep').addEventListener('input', (e) => {
+                setSeparationMode(parseFloat(e.target.value));
+            });
+
+            document.getElementById('cam-orbit').addEventListener('click', () => setCameraMode('orbit'));
+            document.getElementById('cam-top').addEventListener('click', () => setCameraMode('top'));
+
+            document.getElementById('toggle-tangents').addEventListener('change', (e) => {
+                state.showTangents = e.target.checked;
+                tangentsGroup.visible = state.showTangents;
+            });
+
+            document.getElementById('toggle-nodes').addEventListener('change', (e) => {
+                state.showNodes = e.target.checked;
+                nodesGroup.visible = state.showNodes;
+            });
+
+            document.getElementById('slider-opacity').addEventListener('input', (e) => {
+                state.opacity = parseFloat(e.target.value);
+                document.getElementById('val-opacity').textContent = `${Math.round(state.opacity * 100)}%`;
+                blueMaterial.opacity = state.opacity;
+                greenMaterial.opacity = state.opacity;
+                yellowMaterial.opacity = state.opacity;
+                tangentMaterial.opacity = state.opacity;
+                nodeMaterial.opacity = Math.min(0.65, state.opacity * 0.72);
+            });
+
+            document.getElementById('toggle-panel-btn').addEventListener('click', () => {
+                state.panelOpen = !state.panelOpen;
+                syncPanelVisibility();
+            });
+        }
+
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        let lastBuiltSep = 0;
+
+        function animate() {
+            requestAnimationFrame(animate);
+
+            // Transición suave de altura al cambiar entre Plano y Niveles
+            const diff = state.targetSeparation - state.currentSeparation;
+            if (Math.abs(diff) > 0.01) {
+                state.currentSeparation += diff * 0.12;
+                yellowGroup.position.y = state.currentSeparation;
+                // Desfasar suavemente las tangentes a la mitad de altura para acompañar la lectura 3D
+                tangentsGroup.position.y = state.currentSeparation * 0.45;
+                document.getElementById('metric-height').textContent = `${state.currentSeparation.toFixed(1)} m`;
+
+                if (Math.abs(state.currentSeparation - lastBuiltSep) > 0.2) {
+                    lastBuiltSep = state.currentSeparation;
+                    rebuildNodeMeshes(state.currentSeparation);
+                }
+            } else if (state.currentSeparation !== state.targetSeparation) {
+                state.currentSeparation = state.targetSeparation;
+                yellowGroup.position.y = state.currentSeparation;
+                tangentsGroup.position.y = state.currentSeparation * 0.45;
+                document.getElementById('metric-height').textContent = `${state.currentSeparation.toFixed(1)} m`;
+                rebuildNodeMeshes(state.currentSeparation);
+            }
+
+            controls.update();
+            renderer.render(scene, camera);
+        }
+
+        window.onload = function () {
+            init();
+        };
+    </script>
+</body>
+</html>
+```
