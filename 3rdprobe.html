@@ -1,0 +1,875 @@
+```html
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Módulo Base Plano - Nivel 0 (Ambulancia Friendly)</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Three.js r128 -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <!-- OrbitControls r128 -->
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <!-- Fuente Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            margin: 0;
+            overflow: hidden;
+            background-color: #060a12;
+            color: #e2e8f0;
+            user-select: none;
+            touch-action: none;
+        }
+        canvas {
+            display: block;
+            width: 100vw;
+            height: 100vh;
+            outline: none;
+        }
+        input[type="range"] {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 100%;
+            height: 5px;
+            border-radius: 999px;
+            background: rgba(148, 163, 184, 0.22);
+            outline: none;
+        }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 15px;
+            height: 15px;
+            border-radius: 50%;
+            background: #38bdf8;
+            cursor: pointer;
+            box-shadow: 0 0 10px rgba(56, 189, 248, 0.75);
+            transition: transform 0.15s ease;
+        }
+        input[type="range"]::-webkit-slider-thumb:hover {
+            transform: scale(1.18);
+        }
+        .panel-scroll::-webkit-scrollbar {
+            width: 4px;
+        }
+        .panel-scroll::-webkit-scrollbar-thumb {
+            background: rgba(148, 163, 184, 0.3);
+            border-radius: 4px;
+        }
+    </style>
+</head>
+<body class="relative w-screen h-screen overflow-hidden bg-slate-950">
+
+    <!-- Contenedor WebGL -->
+    <div id="canvas-container" class="absolute inset-0 w-full h-full"></div>
+
+    <!-- Cabecera superior izquierda -->
+    <div class="absolute top-4 left-4 z-20 pointer-events-none flex flex-col gap-1.5">
+        <div class="inline-flex items-center gap-2.5 bg-slate-900/82 backdrop-blur-md border border-slate-700/60 px-4 py-2.5 rounded-2xl shadow-xl">
+            <span class="w-2.5 h-2.5 rounded-full bg-rose-500 animate-pulse shadow-[0_0_8px_#f43f5e]"></span>
+            <div>
+                <h1 class="text-sm sm:text-base font-semibold tracking-tight text-white leading-tight">Módulo Base Plano · Nivel 0</h1>
+                <p class="text-[10px] sm:text-[11px] text-slate-400">Cota 0 (Y = 0) · 3 Anillos + 2 Tangentes · Ambulancia Friendly</p>
+            </div>
+        </div>
+        <div id="status-badge" class="inline-flex w-fit items-center bg-slate-900/70 backdrop-blur-md border border-slate-700/40 px-3 py-1 rounded-xl text-[11px] text-sky-300 font-medium">
+            Cámara: Órbita 3D · Piloto automático: Anillo Rápido (Tangentes)
+        </div>
+    </div>
+
+    <!-- Panel de métricas en tiempo real (esquina inferior izquierda) -->
+    <div class="absolute bottom-4 left-4 z-20 pointer-events-none bg-slate-900/82 backdrop-blur-md border border-slate-700/60 rounded-2xl px-4 py-3 shadow-xl flex flex-wrap sm:flex-nowrap gap-4 sm:gap-5">
+        <div>
+            <div class="text-[10px] uppercase tracking-wider text-slate-400 font-medium">Longitud total</div>
+            <div id="metric-length" class="text-base sm:text-lg font-bold font-mono text-sky-300 leading-tight">0 m</div>
+        </div>
+        <div class="w-px bg-slate-700/60 hidden sm:block"></div>
+        <div>
+            <div class="text-[10px] uppercase tracking-wider text-slate-400 font-medium">Rotondas / Nodos</div>
+            <div id="metric-nodes" class="text-base sm:text-lg font-bold font-mono text-emerald-400 leading-tight">0</div>
+        </div>
+        <div class="w-px bg-slate-700/60 hidden sm:block"></div>
+        <div>
+            <div class="text-[10px] uppercase tracking-wider text-slate-400 font-medium">Sección útil</div>
+            <div class="text-sm sm:text-base font-bold font-mono text-amber-300 leading-tight">Ø 8.0 m <span class="text-[10px] font-normal text-slate-400">(~6.8 m suelo)</span></div>
+        </div>
+    </div>
+
+    <!-- Botón para colapsar/expandir panel -->
+    <button id="toggle-panel-btn" class="absolute top-4 right-4 z-30 flex items-center gap-2 bg-slate-900/85 hover:bg-slate-800/95 backdrop-blur-md border border-slate-700/70 text-slate-100 px-3.5 py-2 rounded-xl shadow-lg transition-all text-xs font-medium cursor-pointer">
+        <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 text-sky-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" />
+        </svg>
+        <span id="toggle-text">Ocultar panel</span>
+    </button>
+
+    <!-- Panel lateral de controles -->
+    <aside id="control-panel" class="absolute top-16 right-4 z-20 w-[calc(100vw-2rem)] max-w-[335px] max-h-[calc(100vh-5.5rem)] overflow-y-auto panel-scroll bg-slate-900/86 backdrop-blur-xl border border-slate-700/60 rounded-2xl p-4 shadow-2xl transition-all duration-300 space-y-4">
+
+        <!-- Vistas de cámara -->
+        <div>
+            <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1.5">Vista de Cámara</label>
+            <div class="grid grid-cols-3 gap-1 bg-slate-950/60 p-1 rounded-xl border border-slate-800">
+                <button id="cam-orbit" class="py-1.5 px-1.5 rounded-lg text-[11px] font-medium transition-all bg-sky-500 text-white shadow cursor-pointer">
+                    Órbita 3D
+                </button>
+                <button id="cam-top" class="py-1.5 px-1.5 rounded-lg text-[11px] font-medium transition-all text-slate-300 hover:text-white cursor-pointer">
+                    Planta 2D
+                </button>
+                <button id="cam-chase" class="py-1.5 px-1.5 rounded-lg text-[11px] font-medium transition-all text-slate-300 hover:text-white cursor-pointer">
+                    Ambulancia
+                </button>
+            </div>
+        </div>
+
+        <!-- Modo de conducción de la ambulancia -->
+        <div class="p-3 rounded-xl bg-slate-800/50 border border-slate-700/50 space-y-3">
+            <div class="flex items-center justify-between">
+                <span class="text-[11px] font-semibold uppercase tracking-wider text-rose-400">Ambulancia (6.0 × 2.2 × 2.6 m)</span>
+                <span class="text-[10px] font-mono bg-slate-900 px-1.5 py-0.5 rounded text-slate-300">R≥6.5m</span>
+            </div>
+            <div class="grid grid-cols-2 gap-1.5 bg-slate-950/60 p-1 rounded-xl border border-slate-800">
+                <button id="drive-auto" class="py-1.5 px-2 rounded-lg text-xs font-medium transition-all bg-emerald-600 text-white shadow cursor-pointer">
+                    Piloto automático
+                </button>
+                <button id="drive-manual" class="py-1.5 px-2 rounded-lg text-xs font-medium transition-all text-slate-300 hover:text-white cursor-pointer">
+                    Conducir (WASD)
+                </button>
+            </div>
+
+            <!-- Selector de circuito para piloto automático -->
+            <div id="auto-controls" class="space-y-2">
+                <label for="route-select" class="block text-[11px] text-slate-300">Circuito automático</label>
+                <select id="route-select" class="w-full bg-slate-900 border border-slate-600/70 text-slate-100 text-xs rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-emerald-500/70 cursor-pointer">
+                    <option value="tangent" selected>Anillo Rápido (Tangentes exteriores)</option>
+                    <option value="0">Anillo 1 (Cian — Oeste)</option>
+                    <option value="1">Anillo 2 (Ámbar — Centro)</option>
+                    <option value="2">Anillo 3 (Esmeralda — Este)</option>
+                </select>
+            </div>
+
+            <!-- Control de velocidad -->
+            <div>
+                <div class="flex justify-between text-xs mb-1">
+                    <span class="text-slate-300">Velocidad</span>
+                    <span id="val-speed" class="font-mono text-sky-300">1.0x</span>
+                </div>
+                <input id="slider-speed" type="range" min="0.2" max="2.5" step="0.1" value="1.0">
+            </div>
+
+            <!-- Botón para recolocar ambulancia -->
+            <button id="btn-reset-amb" class="w-full py-1.5 px-2.5 rounded-lg bg-slate-900 hover:bg-slate-700 border border-slate-600/60 text-[11px] text-slate-200 transition cursor-pointer">
+                Recolocar ambulancia en inicio
+            </button>
+        </div>
+
+        <!-- Controles visuales de la estructura -->
+        <div class="space-y-3">
+            <div>
+                <div class="flex justify-between text-xs mb-1">
+                    <span class="text-slate-300 font-medium">Opacidad de los tubos</span>
+                    <span id="val-opacity" class="font-mono text-sky-300">42%</span>
+                </div>
+                <input id="slider-opacity" type="range" min="0.1" max="1" step="0.02" value="0.42">
+            </div>
+
+            <div class="space-y-2.5 pt-2 border-t border-slate-700/60">
+                <label class="flex items-center justify-between cursor-pointer">
+                    <span class="text-xs text-slate-300">Modo malla (Wireframe)</span>
+                    <input id="toggle-wireframe" type="checkbox" class="sr-only peer">
+                    <div class="w-9 h-5 bg-slate-700 rounded-full peer peer-checked:bg-sky-500 relative transition-colors after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-4"></div>
+                </label>
+                <label class="flex items-center justify-between cursor-pointer">
+                    <span class="text-xs text-slate-300">Mostrar zonas de giro / rotondas</span>
+                    <input id="toggle-nodes" type="checkbox" checked class="sr-only peer">
+                    <div class="w-9 h-5 bg-slate-700 rounded-full peer peer-checked:bg-emerald-500 relative transition-colors after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-4"></div>
+                </label>
+            </div>
+        </div>
+
+        <!-- Leyenda de elementos -->
+        <div class="pt-2 border-t border-slate-700/60 grid grid-cols-2 gap-1.5 text-[10px] text-slate-300">
+            <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-cyan-400"></span>Anillo 1</span>
+            <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-amber-400"></span>Anillo 2</span>
+            <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>Anillo 3</span>
+            <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-rose-400"></span>Tangentes exteriores</span>
+        </div>
+
+        <p class="text-[10px] text-slate-400 leading-relaxed border-t border-slate-700/60 pt-2">
+            Cuadrícula métrica real en Cota 0: divisiones menores cada <strong>10 m</strong> y mayores cada <strong>50 m</strong>. Las cámaras de giro tienen radio ampliado (~8.0 m) para maniobras de ambulancia.
+        </p>
+    </aside>
+
+    <!-- Controles táctiles en pantalla para conducir en móvil/tablet (visible en modo manual) -->
+    <div id="touch-controls" class="fixed bottom-24 sm:bottom-6 right-4 z-30 hidden flex-col items-center gap-2 bg-slate-900/75 backdrop-blur-md border border-slate-700/60 p-3 rounded-2xl shadow-2xl">
+        <button id="tc-up" class="w-12 h-12 rounded-xl bg-slate-800 active:bg-sky-600 border border-slate-600 text-white text-lg font-bold shadow cursor-pointer">▲</button>
+        <div class="flex gap-2">
+            <button id="tc-left" class="w-12 h-12 rounded-xl bg-slate-800 active:bg-sky-600 border border-slate-600 text-white text-lg font-bold shadow cursor-pointer">◀</button>
+            <button id="tc-down" class="w-12 h-12 rounded-xl bg-slate-800 active:bg-rose-600 border border-slate-600 text-white text-lg font-bold shadow cursor-pointer">▼</button>
+            <button id="tc-right" class="w-12 h-12 rounded-xl bg-slate-800 active:bg-sky-600 border border-slate-600 text-white text-lg font-bold shadow cursor-pointer">▶</button>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * Constantes de diseño arquitectónico (Nivel 0 - Cota 0)
+         */
+        const TUBE_DIAMETER = 8.0;
+        const TUBE_RADIUS = TUBE_DIAMETER / 2; // 4.0 m
+        const BASE_STRAIGHT = 56.0;
+        const BASE_RADIUS = 28.0;
+        const DIAGONAL_OFFSET = 24.0;
+        const WAVE_AMP = 3.2;
+
+        // Parámetros de física de la ambulancia (escala real)
+        const AMB_LENGTH = 6.0;
+        const AMB_WIDTH = 2.2;
+        const AMB_HEIGHT = 2.6;
+        const AMB_WHEELBASE = 3.8;     // Distancia entre ejes
+        const AMB_MAX_STEER = 0.54;    // ≈ 31° -> radio mínimo ≈ 3.8 / tan(31°) ≈ 6.3 m
+
+        const RING_COLORS = [0x06b6d4, 0xf59e0b, 0x10b981];
+        const TANGENT_COLOR = 0xf43f5e;
+
+        let scene, camera, renderer, controls;
+        let tubesGroup, nodesGroup, roadMarksGroup;
+        let ringCurves = [];       // Las 3 curvas planas (Y = 0)
+        let tangentCurve;          // Curva cerrada que incluye las 2 tangentes envolventes
+        let ambulanceGroup;
+        let sirenBlueLight, sirenBeaconMesh;
+
+        const keys = { w: false, a: false, s: false, d: false };
+        const ambState = {
+            x: 0,
+            z: 0,
+            heading: 0,       // Radianes
+            speed: 0,         // m/s
+            steer: 0,         // Radianes
+            progress: 0       // [0, 1) para piloto automático
+        };
+
+        const state = {
+            opacity: 0.42,
+            wireframe: false,
+            showNodes: true,
+            cameraMode: 'orbit',     // 'orbit' | 'top' | 'chase'
+            driveMode: 'auto',       // 'auto' | 'manual'
+            autoRoute: 'tangent',    // 'tangent' | '0' | '1' | '2'
+            speedMultiplier: 1.0,
+            panelOpen: true
+        };
+
+        /**
+         * Calcula un punto plano (Y = 0) para los 3 anillos orgánicos escalonados
+         */
+        function evaluateFlatRingPoint(ringIndex, t, target = new THREE.Vector3()) {
+            const arcLen = Math.PI * BASE_RADIUS;
+            const totalLen = 2 * BASE_STRAIGHT + 2 * arcLen;
+            const d = ((t % 1) + 1) % 1 * totalLen;
+            const halfL = BASE_STRAIGHT / 2;
+
+            let lx = 0, lz = 0;
+            if (d < BASE_STRAIGHT) {
+                lx = BASE_RADIUS;
+                lz = -halfL + d;
+            } else if (d < BASE_STRAIGHT + arcLen) {
+                const theta = ((d - BASE_STRAIGHT) / arcLen) * Math.PI;
+                lx = BASE_RADIUS * Math.cos(theta);
+                lz = halfL + BASE_RADIUS * Math.sin(theta);
+            } else if (d < 2 * BASE_STRAIGHT + arcLen) {
+                lx = -BASE_RADIUS;
+                lz = halfL - (d - BASE_STRAIGHT - arcLen);
+            } else {
+                const theta = Math.PI + ((d - 2 * BASE_STRAIGHT - arcLen) / arcLen) * Math.PI;
+                lx = BASE_RADIUS * Math.cos(theta);
+                lz = -halfL + BASE_RADIUS * Math.sin(theta);
+            }
+
+            // Ondulación orgánica suave en planta (manteniendo giros amplios)
+            const u = t * Math.PI * 2;
+            const phase = ringIndex * 1.15;
+            lx += WAVE_AMP * Math.sin(2 * u + phase);
+            lz += (WAVE_AMP * 0.65) * Math.cos(3 * u - phase * 0.7);
+
+            const shift = ringIndex - 1; // -1, 0, +1
+            const offsetX = shift * DIAGONAL_OFFSET * 0.92;
+            const offsetZ = shift * DIAGONAL_OFFSET * 0.78;
+
+            // Y = TUBE_RADIUS para que la base del tubo descanse exactamente en el suelo (Y = 0)
+            return target.set(lx + offsetX, TUBE_RADIUS, lz + offsetZ);
+        }
+
+        /**
+         * Calcula la envolvente convexa (Monotone Chain) en XZ para trazar
+         * las 2 tangentes exteriores que abrazan los 3 anillos por arriba y por abajo
+         */
+        function buildTangentEnvelopeCurve(curves) {
+            const pts2D = [];
+            curves.forEach(c => {
+                c.getPoints(120).forEach(p => pts2D.push({ x: p.x, z: p.z }));
+            });
+
+            pts2D.sort((a, b) => a.x === b.x ? a.z - b.z : a.x - b.x);
+            const cross = (o, a, b) => (a.x - o.x) * (b.z - o.z) - (a.z - o.z) * (b.x - o.x);
+
+            const lower = [];
+            for (const p of pts2D) {
+                while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], p) <= 0) lower.pop();
+                lower.push(p);
+            }
+            const upper = [];
+            for (let i = pts2D.length - 1; i >= 0; i--) {
+                const p = pts2D[i];
+                while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], p) <= 0) upper.pop();
+                upper.push(p);
+            }
+            lower.pop();
+            upper.pop();
+            const hull = lower.concat(upper);
+
+            // Remuestrear suavemente la envolvente para obtener un anillo rápido orgánico
+            const hull3 = hull.map(p => new THREE.Vector3(p.x, TUBE_RADIUS, p.z));
+            const rawCurve = new THREE.CatmullRomCurve3(hull3, true, 'centripetal');
+            const smoothPts = rawCurve.getSpacedPoints(120);
+            // Eliminar último duplicado para curva cerrada limpia
+            smoothPts.pop();
+            return new THREE.CatmullRomCurve3(smoothPts, true, 'centripetal');
+        }
+
+        function init() {
+            const container = document.getElementById('canvas-container');
+
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x060a12);
+            scene.fog = new THREE.FogExp2(0x060a12, 0.0018);
+
+            camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.2, 1000);
+            camera.position.set(105, 115, 125);
+
+            renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            renderer.toneMapping = THREE.ACESFilmicToneMapping;
+            renderer.toneMappingExposure = 1.12;
+            container.appendChild(renderer.domElement);
+
+            controls = new THREE.OrbitControls(camera, renderer.domElement);
+            controls.enableDamping = true;
+            controls.dampingFactor = 0.06;
+            controls.maxPolarAngle = Math.PI / 2 - 0.01;
+            controls.maxDistance = 420;
+            controls.minDistance = 8;
+            controls.target.set(0, 2, 0);
+
+            // Iluminación
+            scene.add(new THREE.HemisphereLight(0xdbeafe, 0x0f172a, 0.95));
+            const dirLight = new THREE.DirectionalLight(0xffffff, 1.25);
+            dirLight.position.set(120, 200, 100);
+            scene.add(dirLight);
+            const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.65);
+            rimLight.position.set(-120, 80, -120);
+            scene.add(rimLight);
+
+            createScaledGround();
+
+            tubesGroup = new THREE.Group();
+            scene.add(tubesGroup);
+
+            nodesGroup = new THREE.Group();
+            scene.add(nodesGroup);
+
+            roadMarksGroup = new THREE.Group();
+            scene.add(roadMarksGroup);
+
+            buildGeometry();
+            buildAmbulance();
+            resetAmbulanceToStart();
+            bindUI();
+            bindKeyboardAndTouch();
+
+            window.addEventListener('resize', onWindowResize);
+            animate();
+        }
+
+        function createScaledGround() {
+            const size = 360;
+            const grid10 = new THREE.GridHelper(size, size / 10, 0x1e293b, 0x0d1526);
+            grid10.position.y = 0.01;
+            scene.add(grid10);
+
+            const grid50 = new THREE.GridHelper(size, size / 50, 0x38bdf8, 0x1e3a5f);
+            grid50.position.y = 0.03;
+            grid50.material.opacity = 0.45;
+            grid50.material.transparent = true;
+            scene.add(grid50);
+
+            const floorGeo = new THREE.PlaneGeometry(size, size);
+            const floorMat = new THREE.MeshBasicMaterial({ color: 0x080f1c, side: THREE.DoubleSide });
+            const floor = new THREE.Mesh(floorGeo, floorMat);
+            floor.rotation.x = -Math.PI / 2;
+            floor.position.y = -0.02;
+            scene.add(floor);
+        }
+
+        function buildGeometry() {
+            ringCurves = [];
+            let totalLength = 0;
+
+            // 1. Generar los 3 anillos en Cota 0
+            for (let i = 0; i < 3; i++) {
+                const pts = [];
+                for (let s = 0; s < 160; s++) {
+                    pts.push(evaluateFlatRingPoint(i, s / 160));
+                }
+                const curve = new THREE.CatmullRomCurve3(pts, true, 'centripetal');
+                ringCurves.push(curve);
+                totalLength += curve.getLength();
+
+                addTubeAndRoad(curve, RING_COLORS[i], 0x0c4a6e);
+            }
+
+            // 2. Generar las 2 tangentes exteriores (envolvente continua que abraza el conjunto)
+            tangentCurve = buildTangentEnvelopeCurve(ringCurves);
+            totalLength += tangentCurve.getLength();
+            addTubeAndRoad(tangentCurve, TANGENT_COLOR, 0x4c0519);
+
+            // 3. Detectar todos los cruces/intersecciones entre anillos y crear rotondas orgánicas ampliadas
+            const allCurves = [...ringCurves, tangentCurve];
+            const nodes = [];
+            const threshold = 4.2;
+            const mergeDist = 15.0;
+
+            for (let i = 0; i < allCurves.length; i++) {
+                for (let j = i + 1; j < allCurves.length; j++) {
+                    const pA = allCurves[i].getPoints(180);
+                    const pB = allCurves[j].getPoints(180);
+
+                    for (let a = 0; a < pA.length; a++) {
+                        for (let b = 0; b < pB.length; b++) {
+                            const dist = Math.hypot(pA[a].x - pB[b].x, pA[a].z - pB[b].z);
+                            if (dist < threshold) {
+                                const mx = (pA[a].x + pB[b].x) * 0.5;
+                                const mz = (pA[a].z + pB[b].z) * 0.5;
+                                if (!nodes.some(n => Math.hypot(n.x - mx, n.z - mz) < mergeDist)) {
+                                    nodes.push({ x: mx, z: mz });
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Renderizar cámaras / rotondas orgánicas ensanchadas (radio 8.0 m)
+            const chamberMat = new THREE.MeshStandardMaterial({
+                color: 0xe2e8f0,
+                metalness: 0.35,
+                roughness: 0.3,
+                transparent: true,
+                opacity: Math.min(0.8, state.opacity + 0.1),
+                wireframe: state.wireframe,
+                side: THREE.DoubleSide
+            });
+
+            const floorDiskGeo = new THREE.CircleGeometry(7.8, 32);
+            const floorDiskMat = new THREE.MeshBasicMaterial({
+                color: 0x10b981,
+                transparent: true,
+                opacity: 0.22,
+                side: THREE.DoubleSide
+            });
+
+            const ringMarkGeo = new THREE.RingGeometry(7.3, 8.0, 36);
+            const ringMarkMat = new THREE.MeshBasicMaterial({
+                color: 0x34d399,
+                transparent: true,
+                opacity: 0.85,
+                side: THREE.DoubleSide
+            });
+
+            nodes.forEach(n => {
+                // Bóveda orgánica suave ensanchada (radio 8 m)
+                const domeGeo = new THREE.CylinderGeometry(7.6, 8.4, TUBE_DIAMETER * 0.95, 28, 1, false);
+                const dome = new THREE.Mesh(domeGeo, chamberMat);
+                dome.position.set(n.x, TUBE_RADIUS * 0.95, n.z);
+                nodesGroup.add(dome);
+
+                // Suelo de rotonda / zona de giro señalizada
+                const disk = new THREE.Mesh(floorDiskGeo, floorDiskMat);
+                disk.rotation.x = -Math.PI / 2;
+                disk.position.set(n.x, 0.08, n.z);
+                nodesGroup.add(disk);
+
+                const ring = new THREE.Mesh(ringMarkGeo, ringMarkMat);
+                ring.rotation.x = -Math.PI / 2;
+                ring.position.set(n.x, 0.1, n.z);
+                nodesGroup.add(ring);
+            });
+
+            // Actualizar métricas en pantalla
+            document.getElementById('metric-length').textContent = `${Math.round(totalLength)} m`;
+            document.getElementById('metric-nodes').textContent = nodes.length;
+        }
+
+        function addTubeAndRoad(curve, colorHex, emissiveHex) {
+            // Tubo exterior de 8 m de diámetro
+            const tubeGeo = new THREE.TubeGeometry(curve, 200, TUBE_RADIUS, 22, true);
+            const tubeMat = new THREE.MeshStandardMaterial({
+                color: colorHex,
+                emissive: emissiveHex,
+                emissiveIntensity: 0.15,
+                metalness: 0.25,
+                roughness: 0.35,
+                transparent: true,
+                opacity: state.opacity,
+                wireframe: state.wireframe,
+                side: THREE.DoubleSide
+            });
+            const mesh = new THREE.Mesh(tubeGeo, tubeMat);
+            tubesGroup.add(mesh);
+
+            // Línea central de rodadura en el suelo (Y = 0.09) para leer claramente el eje
+            const pts = curve.getPoints(180).map(p => new THREE.Vector3(p.x, 0.09, p.z));
+            const lineGeo = new THREE.BufferGeometry().setFromPoints(pts);
+            const lineMat = new THREE.LineBasicMaterial({ color: colorHex, transparent: true, opacity: 0.85 });
+            roadMarksGroup.add(new THREE.LineLoop(lineGeo, lineMat));
+        }
+
+        function updateTubeMaterials() {
+            tubesGroup.children.forEach(mesh => {
+                if (mesh.material) {
+                    mesh.material.opacity = state.opacity;
+                    mesh.material.wireframe = state.wireframe;
+                }
+            });
+            nodesGroup.children.forEach(obj => {
+                if (obj.geometry && obj.geometry.type === 'CylinderGeometry') {
+                    obj.material.opacity = Math.min(0.85, state.opacity + 0.12);
+                    obj.material.wireframe = state.wireframe;
+                }
+            });
+        }
+
+        /**
+         * Modela una ambulancia reconocible a escala real (6.0 × 2.2 × 2.6 m)
+         * Orientada hacia +Z en coordenadas locales
+         */
+        function buildAmbulance() {
+            ambulanceGroup = new THREE.Group();
+
+            const whiteMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.3, metalness: 0.15 });
+            const redMat = new THREE.MeshStandardMaterial({ color: 0xe11d48, roughness: 0.35 });
+            const blueMat = new THREE.MeshStandardMaterial({ color: 0x2563eb, roughness: 0.35 });
+            const glassMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.15, metalness: 0.8 });
+            const wheelMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.85 });
+
+            // Caja sanitaria trasera (4.1 m × 2.2 m × 2.2 m)
+            const box = new THREE.Mesh(new THREE.BoxGeometry(AMB_WIDTH, 2.15, 4.1), whiteMat);
+            box.position.set(0, 1.5, -0.95);
+            ambulanceGroup.add(box);
+
+            // Franja roja lateral y trasera
+            const stripe = new THREE.Mesh(new THREE.BoxGeometry(AMB_WIDTH + 0.04, 0.28, 4.14), redMat);
+            stripe.position.set(0, 1.25, -0.95);
+            ambulanceGroup.add(stripe);
+
+            // Cruz roja superior en el techo
+            const cross1 = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.06, 0.28), redMat);
+            cross1.position.set(0, 2.6, -1.0);
+            ambulanceGroup.add(cross1);
+            const cross2 = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.06, 0.9), redMat);
+            cross2.position.set(0, 2.6, -1.0);
+            ambulanceGroup.add(cross2);
+
+            // Cabina delantera
+            const cab = new THREE.Mesh(new THREE.BoxGeometry(2.08, 1.65, 1.9), whiteMat);
+            cab.position.set(0, 1.25, 2.05);
+            ambulanceGroup.add(cab);
+
+            // Parabrisas
+            const windshield = new THREE.Mesh(new THREE.BoxGeometry(1.88, 0.72, 0.15), glassMat);
+            windshield.position.set(0, 1.62, 2.98);
+            ambulanceGroup.add(windshield);
+
+            // Ruedas (radio 0.42 m)
+            const wheelGeo = new THREE.CylinderGeometry(0.42, 0.42, 0.32, 16);
+            wheelGeo.rotateZ(Math.PI / 2);
+            const wheelPositions = [
+                [-1.08, 0.42, 2.0], [1.08, 0.42, 2.0],
+                [-1.08, 0.42, -1.8], [1.08, 0.42, -1.8]
+            ];
+            wheelPositions.forEach(([wx, wy, wz]) => {
+                const w = new THREE.Mesh(wheelGeo, wheelMat);
+                w.position.set(wx, wy, wz);
+                ambulanceGroup.add(w);
+            });
+
+            // Faros delanteros
+            const headlightMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+            const hlL = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.18, 0.1), headlightMat);
+            hlL.position.set(-0.72, 0.85, 3.01);
+            const hlR = hlL.clone();
+            hlR.position.x = 0.72;
+            ambulanceGroup.add(hlL, hlR);
+
+            // Barra de luz de emergencia azul en el techo de la cabina
+            sirenBeaconMesh = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.22, 0.38), blueMat.clone());
+            sirenBeaconMesh.material.emissive = new THREE.Color(0x3b82f6);
+            sirenBeaconMesh.material.emissiveIntensity = 1.5;
+            sirenBeaconMesh.position.set(0, 2.2, 1.75);
+            ambulanceGroup.add(sirenBeaconMesh);
+
+            sirenBlueLight = new THREE.PointLight(0x3b82f6, 2.5, 22);
+            sirenBlueLight.position.set(0, 2.8, 1.75);
+            ambulanceGroup.add(sirenBlueLight);
+
+            scene.add(ambulanceGroup);
+        }
+
+        function getActiveAutoCurve() {
+            if (state.autoRoute === 'tangent') return tangentCurve;
+            const idx = parseInt(state.autoRoute, 10);
+            return ringCurves[idx] || tangentCurve;
+        }
+
+        function resetAmbulanceToStart() {
+            const curve = getActiveAutoCurve();
+            ambState.progress = 0;
+            const p = curve.getPointAt(0);
+            const next = curve.getPointAt(0.01);
+            ambState.x = p.x;
+            ambState.z = p.z;
+            ambState.heading = Math.atan2(next.x - p.x, next.z - p.z);
+            ambState.speed = 0;
+            ambState.steer = 0;
+            syncAmbulanceTransform();
+        }
+
+        function syncAmbulanceTransform() {
+            ambulanceGroup.position.set(ambState.x, 0, ambState.z);
+            ambulanceGroup.rotation.y = ambState.heading;
+        }
+
+        function setCameraMode(mode) {
+            state.cameraMode = mode;
+            const btnOrbit = document.getElementById('cam-orbit');
+            const btnTop = document.getElementById('cam-top');
+            const btnChase = document.getElementById('cam-chase');
+
+            const activeCls = 'py-1.5 px-1.5 rounded-lg text-[11px] font-medium transition-all bg-sky-500 text-white shadow cursor-pointer';
+            const idleCls = 'py-1.5 px-1.5 rounded-lg text-[11px] font-medium transition-all text-slate-300 hover:text-white cursor-pointer';
+
+            btnOrbit.className = mode === 'orbit' ? activeCls : idleCls;
+            btnTop.className = mode === 'top' ? activeCls : idleCls;
+            btnChase.className = mode === 'chase' ? activeCls : idleCls;
+
+            if (mode === 'orbit') {
+                controls.enabled = true;
+                controls.enableRotate = true;
+                camera.position.set(105, 115, 125);
+                controls.target.set(0, 2, 0);
+                controls.update();
+            } else if (mode === 'top') {
+                controls.enabled = true;
+                controls.enableRotate = false;
+                camera.position.set(0, 200, 0.1);
+                controls.target.set(0, 0, 0);
+                controls.update();
+            } else {
+                controls.enabled = false;
+            }
+            updateStatusBadge();
+        }
+
+        function updateStatusBadge() {
+            const camText = state.cameraMode === 'orbit' ? 'Órbita 3D' : state.cameraMode === 'top' ? 'Planta 2D' : 'Cámara ambulancia';
+            const driveText = state.driveMode === 'manual' ? 'Conducción manual (WASD)' : `Piloto automático: ${state.autoRoute === 'tangent' ? 'Tangentes' : 'Anillo ' + (parseInt(state.autoRoute, 10) + 1)}`;
+            document.getElementById('status-badge').textContent = `Cámara: ${camText} · ${driveText}`;
+        }
+
+        function bindUI() {
+            document.getElementById('cam-orbit').addEventListener('click', () => setCameraMode('orbit'));
+            document.getElementById('cam-top').addEventListener('click', () => setCameraMode('top'));
+            document.getElementById('cam-chase').addEventListener('click', () => setCameraMode('chase'));
+
+            const btnAuto = document.getElementById('drive-auto');
+            const btnManual = document.getElementById('drive-manual');
+            const autoControls = document.getElementById('auto-controls');
+            const touchControls = document.getElementById('touch-controls');
+
+            btnAuto.addEventListener('click', () => {
+                state.driveMode = 'auto';
+                btnAuto.className = 'py-1.5 px-2 rounded-lg text-xs font-medium transition-all bg-emerald-600 text-white shadow cursor-pointer';
+                btnManual.className = 'py-1.5 px-2 rounded-lg text-xs font-medium transition-all text-slate-300 hover:text-white cursor-pointer';
+                autoControls.classList.remove('hidden');
+                touchControls.classList.add('hidden');
+                touchControls.classList.remove('flex');
+                updateStatusBadge();
+            });
+
+            btnManual.addEventListener('click', () => {
+                state.driveMode = 'manual';
+                btnManual.className = 'py-1.5 px-2 rounded-lg text-xs font-medium transition-all bg-rose-600 text-white shadow cursor-pointer';
+                btnAuto.className = 'py-1.5 px-2 rounded-lg text-xs font-medium transition-all text-slate-300 hover:text-white cursor-pointer';
+                autoControls.classList.add('hidden');
+                touchControls.classList.remove('hidden');
+                touchControls.classList.add('flex');
+                ambState.speed = 0;
+                updateStatusBadge();
+            });
+
+            document.getElementById('route-select').addEventListener('change', (e) => {
+                state.autoRoute = e.target.value;
+                resetAmbulanceToStart();
+                updateStatusBadge();
+            });
+
+            document.getElementById('slider-speed').addEventListener('input', (e) => {
+                state.speedMultiplier = parseFloat(e.target.value);
+                document.getElementById('val-speed').textContent = `${state.speedMultiplier.toFixed(1)}x`;
+            });
+
+            document.getElementById('btn-reset-amb').addEventListener('click', () => {
+                resetAmbulanceToStart();
+            });
+
+            document.getElementById('slider-opacity').addEventListener('input', (e) => {
+                state.opacity = parseFloat(e.target.value);
+                document.getElementById('val-opacity').textContent = `${Math.round(state.opacity * 100)}%`;
+                updateTubeMaterials();
+            });
+
+            document.getElementById('toggle-wireframe').addEventListener('change', (e) => {
+                state.wireframe = e.target.checked;
+                updateTubeMaterials();
+            });
+
+            document.getElementById('toggle-nodes').addEventListener('change', (e) => {
+                state.showNodes = e.target.checked;
+                nodesGroup.visible = state.showNodes;
+            });
+
+            document.getElementById('toggle-panel-btn').addEventListener('click', () => {
+                state.panelOpen = !state.panelOpen;
+                const panel = document.getElementById('control-panel');
+                const txt = document.getElementById('toggle-text');
+                if (state.panelOpen) {
+                    panel.classList.remove('opacity-0', 'translate-x-4', 'pointer-events-none');
+                    txt.textContent = 'Ocultar panel';
+                } else {
+                    panel.classList.add('opacity-0', 'translate-x-4', 'pointer-events-none');
+                    txt.textContent = 'Controles';
+                }
+            });
+        }
+
+        function bindKeyboardAndTouch() {
+            const setKey = (code, val) => {
+                if (code === 'KeyW' || code === 'ArrowUp') keys.w = val;
+                if (code === 'KeyS' || code === 'ArrowDown') keys.s = val;
+                if (code === 'KeyA' || code === 'ArrowLeft') keys.a = val;
+                if (code === 'KeyD' || code === 'ArrowRight') keys.d = val;
+            };
+            window.addEventListener('keydown', (e) => setKey(e.code, true));
+            window.addEventListener('keyup', (e) => setKey(e.code, false));
+
+            const bindTouch = (id, prop) => {
+                const btn = document.getElementById(id);
+                const on = (e) => { e.preventDefault(); keys[prop] = true; };
+                const off = (e) => { e.preventDefault(); keys[prop] = false; };
+                btn.addEventListener('mousedown', on);
+                btn.addEventListener('mouseup', off);
+                btn.addEventListener('mouseleave', off);
+                btn.addEventListener('touchstart', on, { passive: false });
+                btn.addEventListener('touchend', off, { passive: false });
+            };
+            bindTouch('tc-up', 'w');
+            bindTouch('tc-down', 's');
+            bindTouch('tc-left', 'a');
+            bindTouch('tc-right', 'd');
+        }
+
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        let lastTime = performance.now();
+
+        function animate(now = performance.now()) {
+            requestAnimationFrame(animate);
+            const dt = Math.min((now - lastTime) / 1000, 0.05);
+            lastTime = now;
+
+            // Pulso de luz azul de emergencia de la ambulancia
+            const pulse = 0.5 + 0.5 * Math.sin(now * 0.016);
+            sirenBlueLight.intensity = 1.0 + pulse * 3.0;
+            sirenBeaconMesh.material.emissiveIntensity = 0.8 + pulse * 2.2;
+
+            // Actualizar posición de la ambulancia
+            if (state.driveMode === 'auto') {
+                const curve = getActiveAutoCurve();
+                const baseSpeed = 14.0 * state.speedMultiplier; // m/s
+                const curveLen = curve.getLength();
+                ambState.progress = (ambState.progress + (baseSpeed * dt) / curveLen) % 1;
+
+                const pos = curve.getPointAt(ambState.progress);
+                const ahead = curve.getPointAt((ambState.progress + 0.01) % 1);
+                ambState.x = pos.x;
+                ambState.z = pos.z;
+                ambState.heading = Math.atan2(ahead.x - pos.x, ahead.z - pos.z);
+                syncAmbulanceTransform();
+            } else {
+                // Física de conducción manual (modelo bicicleta con radio mínimo ~6.3 m)
+                const accel = 18.0 * state.speedMultiplier;
+                const maxSpeed = 18.0 * state.speedMultiplier;
+                if (keys.w) ambState.speed += accel * dt;
+                else if (keys.s) ambState.speed -= accel * dt;
+                else ambState.speed *= Math.pow(0.18, dt); // Rozamiento suave
+
+                ambState.speed = THREE.MathUtils.clamp(ambState.speed, -maxSpeed * 0.5, maxSpeed);
+
+                const targetSteer = (keys.a ? 1 : 0) * AMB_MAX_STEER - (keys.d ? 1 : 0) * AMB_MAX_STEER;
+                ambState.steer += (targetSteer - ambState.steer) * Math.min(1, dt * 8);
+
+                if (Math.abs(ambState.speed) > 0.05) {
+                    const angularVel = (ambState.speed / AMB_WHEELBASE) * Math.tan(ambState.steer);
+                    ambState.heading += angularVel * dt;
+                    ambState.x += Math.sin(ambState.heading) * ambState.speed * dt;
+                    ambState.z += Math.cos(ambState.heading) * ambState.speed * dt;
+                }
+                syncAmbulanceTransform();
+            }
+
+            // Actualizar cámara
+            if (state.cameraMode === 'chase') {
+                const backDist = 14.5;
+                const upDist = 7.5;
+                const desiredPos = new THREE.Vector3(
+                    ambState.x - Math.sin(ambState.heading) * backDist,
+                    upDist,
+                    ambState.z - Math.cos(ambState.heading) * backDist
+                );
+                camera.position.lerp(desiredPos, Math.min(1, dt * 6));
+                camera.lookAt(
+                    ambState.x + Math.sin(ambState.heading) * 6,
+                    1.6,
+                    ambState.z + Math.cos(ambState.heading) * 6
+                );
+            } else {
+                controls.update();
+            }
+
+            renderer.render(scene, camera);
+        }
+
+        window.onload = function () {
+            init();
+        };
+    </script>
+</body>
+</html>
+```
