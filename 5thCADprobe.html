@@ -1,0 +1,791 @@
+```html
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Exotoro9 - Generador CAD 2D/3D y Exportador (SVG / SCAD / STL)</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Three.js r128 -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <!-- OrbitControls r128 -->
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <!-- Fuente Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            margin: 0;
+            overflow: hidden;
+            background-color: #060a12;
+            color: #e2e8f0;
+            user-select: none;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            outline: none;
+        }
+        input[type="range"] {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 100%;
+            height: 5px;
+            border-radius: 999px;
+            background: rgba(148, 163, 184, 0.25);
+            outline: none;
+        }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 14px;
+            height: 14px;
+            border-radius: 50%;
+            background: #38bdf8;
+            cursor: pointer;
+            box-shadow: 0 0 10px rgba(56, 189, 248, 0.75);
+            transition: transform 0.15s ease;
+        }
+        input[type="range"]::-webkit-slider-thumb:hover {
+            transform: scale(1.18);
+        }
+        .panel-scroll::-webkit-scrollbar {
+            width: 4px;
+        }
+        .panel-scroll::-webkit-scrollbar-thumb {
+            background: rgba(148, 163, 184, 0.3);
+            border-radius: 4px;
+        }
+    </style>
+</head>
+<body class="relative w-screen h-screen overflow-hidden bg-slate-950">
+
+    <!-- Contenedor Vista 2D (SVG acotado) -->
+    <div id="view-2d" class="absolute inset-0 w-full h-full flex items-center justify-center bg-[#060b14] overflow-hidden">
+        <svg id="cad-svg" class="w-full h-full" xmlns="http://www.w3.org/2000/svg"></svg>
+    </div>
+
+    <!-- Contenedor Vista 3D (Three.js) -->
+    <div id="view-3d" class="absolute inset-0 w-full h-full hidden"></div>
+
+    <!-- Cabecera superior izquierda -->
+    <div class="absolute top-4 left-4 z-20 pointer-events-none flex flex-col gap-1.5">
+        <div class="inline-flex items-center gap-2.5 bg-slate-900/85 backdrop-blur-md border border-slate-700/60 px-4 py-2.5 rounded-2xl shadow-xl">
+            <span class="w-2.5 h-2.5 rounded-full bg-cyan-400 animate-pulse shadow-[0_0_8px_#22d3ee]"></span>
+            <div>
+                <h1 class="text-sm sm:text-base font-semibold tracking-tight text-white leading-tight">Exotoro9 · Generador CAD</h1>
+                <p class="text-[10px] sm:text-[11px] text-slate-400">Plano 2D Acotado / Vista 3D · Exportador SVG / SCAD / STL</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- HUD de cálculos matemáticos en vivo (esquina inferior izquierda) -->
+    <div class="absolute bottom-4 left-4 right-4 sm:right-auto z-20 pointer-events-none bg-slate-900/85 backdrop-blur-md border border-slate-700/60 rounded-2xl px-4 py-3 shadow-xl flex items-center justify-between sm:justify-start gap-4 sm:gap-6">
+        <div>
+            <div class="text-[10px] uppercase tracking-wider text-cyan-400/90 font-medium">Suma de caminos</div>
+            <div id="hud-sum" class="text-base sm:text-lg font-bold font-mono text-cyan-300 leading-tight">938.85 m</div>
+        </div>
+        <div class="w-px h-8 bg-slate-700/60"></div>
+        <div>
+            <div class="text-[10px] uppercase tracking-wider text-rose-400/90 font-medium">Des. exterior real</div>
+            <div id="hud-ext" class="text-base sm:text-lg font-bold font-mono text-rose-300 leading-tight">425.44 m</div>
+        </div>
+        <div class="w-px h-8 bg-slate-700/60"></div>
+        <div>
+            <div class="text-[10px] uppercase tracking-wider text-emerald-400/90 font-medium">Ratio int. / ext.</div>
+            <div id="hud-ratio" class="text-base sm:text-lg font-bold font-mono text-emerald-400 leading-tight">2.21×</div>
+        </div>
+    </div>
+
+    <!-- Botón de notificación discreta (toast) -->
+    <div id="toast" class="fixed top-20 left-1/2 -translate-x-1/2 z-50 bg-emerald-600/95 text-white text-xs font-medium px-4 py-2 rounded-full shadow-2xl border border-emerald-400/50 opacity-0 pointer-events-none transition-all duration-300">
+        Archivo exportado correctamente
+    </div>
+
+    <!-- Botón para plegar/desplegar panel en la esquina superior derecha -->
+    <button id="toggle-panel-btn" class="absolute top-4 right-4 z-30 flex items-center gap-2 bg-slate-900/90 hover:bg-slate-800 backdrop-blur-md border border-slate-700/70 text-slate-100 px-3.5 py-2 rounded-xl shadow-lg transition-all text-xs font-medium cursor-pointer">
+        <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 text-cyan-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110 4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" />
+        </svg>
+        <span id="toggle-text">Ocultar</span>
+    </button>
+
+    <!-- Panel lateral de parámetros y exportación -->
+    <aside id="control-panel" class="absolute top-16 right-4 z-20 w-[calc(100vw-2rem)] max-w-[330px] max-h-[calc(100vh-8rem)] overflow-y-auto panel-scroll bg-slate-900/88 backdrop-blur-xl border border-slate-700/60 rounded-2xl p-4 shadow-2xl transition-all duration-300 space-y-4">
+
+        <!-- Selector de vista -->
+        <div>
+            <label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-400 mb-1.5">Vista de Trabajo</label>
+            <div class="grid grid-cols-2 gap-1.5 bg-slate-950/60 p-1 rounded-xl border border-slate-800">
+                <button id="btn-view-2d" class="py-1.5 px-2 rounded-lg text-[11px] font-medium transition-all bg-cyan-600 text-white shadow cursor-pointer">
+                    Plano 2D (SVG)
+                </button>
+                <button id="btn-view-3d" class="py-1.5 px-2 rounded-lg text-[11px] font-medium transition-all text-slate-300 hover:text-white cursor-pointer">
+                    Vista 3D (Tubos)
+                </button>
+            </div>
+        </div>
+
+        <!-- Sliders paramétricos en tiempo real -->
+        <div class="p-3 rounded-xl bg-slate-800/50 border border-slate-700/50 space-y-3">
+            <div class="flex items-center justify-between">
+                <span class="text-[10px] font-semibold uppercase tracking-wider text-cyan-400">Parámetros Exotoro9</span>
+                <span id="val-diag" class="text-[10px] font-mono bg-slate-900 px-2 py-0.5 rounded text-amber-300">d = 51.61 m</span>
+            </div>
+
+            <!-- ΔX -->
+            <div>
+                <div class="flex justify-between text-xs mb-1">
+                    <span class="text-slate-300">Separación horizontal (ΔX)</span>
+                    <span id="val-dx" class="font-mono text-cyan-300">42 m</span>
+                </div>
+                <input id="slider-dx" type="range" min="15" max="90" step="1" value="42">
+            </div>
+
+            <!-- ΔY -->
+            <div>
+                <div class="flex justify-between text-xs mb-1">
+                    <span class="text-slate-300">Desfase vertical (ΔY)</span>
+                    <span id="val-dy" class="font-mono text-cyan-300">30 m</span>
+                </div>
+                <input id="slider-dy" type="range" min="0" max="80" step="1" value="30">
+            </div>
+
+            <!-- L -->
+            <div>
+                <div class="flex justify-between text-xs mb-1">
+                    <span class="text-slate-300">Rectas principales (L)</span>
+                    <span id="val-L" class="font-mono text-cyan-300">70 m</span>
+                </div>
+                <input id="slider-L" type="range" min="30" max="120" step="1" value="70">
+            </div>
+
+            <!-- R -->
+            <div>
+                <div class="flex justify-between text-xs mb-1">
+                    <span class="text-slate-300">Radio de eje óvalos (R)</span>
+                    <span id="val-R" class="font-mono text-cyan-300">25 m</span>
+                </div>
+                <input id="slider-R" type="range" min="12" max="45" step="0.5" value="25">
+            </div>
+
+            <!-- r_a -->
+            <div>
+                <div class="flex justify-between text-xs mb-1">
+                    <span class="text-slate-300">Radio anillo amarillo (r_a)</span>
+                    <span id="val-ra" class="font-mono text-amber-300">22 m</span>
+                </div>
+                <input id="slider-ra" type="range" min="10" max="40" step="0.5" value="22">
+            </div>
+
+            <!-- D -->
+            <div>
+                <div class="flex justify-between text-xs mb-1">
+                    <span class="text-slate-300">Diámetro del tubo (D)</span>
+                    <span id="val-D" class="font-mono text-emerald-300">8.0 m</span>
+                </div>
+                <input id="slider-D" type="range" min="4" max="14" step="0.5" value="8">
+            </div>
+
+            <button id="btn-reset" class="w-full py-1.5 px-2.5 rounded-lg bg-slate-900 hover:bg-slate-700 border border-slate-600/70 text-[11px] font-medium text-slate-200 transition cursor-pointer">
+                Restablecer valores de referencia
+            </button>
+        </div>
+
+        <!-- Botones de exportación -->
+        <div class="space-y-2 pt-1 border-t border-slate-700/60">
+            <label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-400">Exportar Geometría</label>
+            <button id="btn-export-svg" class="w-full flex items-center justify-center gap-2 py-2 px-3 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-medium shadow transition cursor-pointer">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+                Exportar SVG (Plano acotado)
+            </button>
+            <button id="btn-export-scad" class="w-full flex items-center justify-center gap-2 py-2 px-3 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-medium shadow transition cursor-pointer">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4"/></svg>
+                Exportar OpenSCAD (.scad)
+            </button>
+            <button id="btn-export-stl" class="w-full flex items-center justify-center gap-2 py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-medium shadow transition cursor-pointer">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/></svg>
+                Exportar STL (Impresión 3D)
+            </button>
+        </div>
+    </aside>
+
+    <script>
+        /**
+         * Parámetros de referencia del Exotoro9 (Cota 0)
+         */
+        const DEFAULTS = {
+            dx: 42,   // Separación horizontal entre centros (m)
+            dy: 30,   // Desfase vertical entre centros (m)
+            L: 70,    // Longitud de las rectas de los óvalos principales (m)
+            R: 25,    // Radio de eje de los óvalos principales (m)
+            ra: 22,   // Radio de eje del anillo transversal amarillo (m)
+            D: 8.0    // Diámetro del tubo (m)
+        };
+
+        const params = { ...DEFAULTS };
+        let currentView = '2d'; // '2d' | '3d'
+        let panelOpen = window.innerWidth >= 640;
+
+        // Variables Three.js
+        let scene, camera, renderer, controls, structureGroup3D;
+        let threeInitialized = false;
+
+        /**
+         * Calcula todas las métricas derivadas exactas del Exotoro9
+         */
+        function computeMetrics() {
+            const d = Math.hypot(params.dx, params.dy);
+            const rTube = params.D * 0.5;
+            const ovalPerim = 2 * params.L + 2 * Math.PI * params.R;
+            const yellowPerim = 2 * d + 2 * Math.PI * params.ra;
+            const tangentsTotal = 2 * d;
+
+            const sumPaths = 2 * ovalPerim + yellowPerim + tangentsTotal;
+            const extAxis = 2 * params.L + 2 * Math.PI * params.R + 2 * d;
+            const extPhysical = extAxis + 2 * Math.PI * rTube;
+            const ratio = sumPaths / extPhysical;
+
+            return { d, rTube, ovalPerim, yellowPerim, tangentsTotal, sumPaths, extAxis, extPhysical, ratio };
+        }
+
+        /**
+         * Genera el string SVG vectorial limpio del plano 2D acotado
+         */
+        function buildSVGContent() {
+            const m = computeMetrics();
+            const { dx, dy, L, R, ra, D } = params;
+            const rTube = m.rTube;
+            const halfL = L * 0.5;
+
+            // Centros de los dos óvalos principales (simétricos respecto al origen)
+            const c1 = { x: -dx / 2, y: -dy / 2 }; // Azul (superior-izquierda)
+            const c2 = { x: dx / 2, y: dy / 2 };   // Verde (inferior-derecha)
+
+            // Vector diagonal unitario y ángulo
+            const ux = dx / m.d;
+            const uy = dy / m.d;
+            const angleDeg = Math.atan2(dy, dx) * (180 / Math.PI);
+
+            // Extremos de las dos tangentes exteriores puras
+            const topP1 = { x: c1.x, y: c1.y - halfL - R };
+            const topP2 = { x: c2.x, y: c2.y - halfL - R };
+            const botP1 = { x: c1.x, y: c1.y + halfL + R };
+            const botP2 = { x: c2.x, y: c2.y + halfL + R };
+
+            // Encuadre automático (viewBox) con margen para las cotas
+            const boundX = Math.max(Math.abs(c1.x) + R + rTube, m.d * 0.5 + ra + rTube) + 46;
+            const boundY = Math.max(Math.abs(c2.y) + halfL + R + rTube, m.d * 0.5 + ra + rTube) + 46;
+            const vb = `${-boundX} ${-boundY} ${boundX * 2} ${boundY * 2}`;
+
+            // Helpers para dibujar rutas tipo estadio
+            const stadiumPath = (cx, cy, straight, rad) => {
+                const hl = straight * 0.5;
+                return `M ${cx - rad} ${cy - hl}
+                        A ${rad} ${rad} 0 0 1 ${cx + rad} ${cy - hl}
+                        L ${cx + rad} ${cy + hl}
+                        A ${rad} ${rad} 0 0 1 ${cx - rad} ${cy + hl}
+                        Z`;
+            };
+
+            const horizontalStadiumPath = (straight, rad) => {
+                const hl = straight * 0.5;
+                return `M ${-hl} ${-rad}
+                        L ${hl} ${-rad}
+                        A ${rad} ${rad} 0 0 1 ${hl} ${rad}
+                        L ${-hl} ${rad}
+                        A ${rad} ${rad} 0 0 1 ${-hl} ${-rad}
+                        Z`;
+            };
+
+            // Líneas de cuadrícula de fondo cada 10 m
+            let gridLines = '';
+            const step = 10;
+            const maxX = Math.ceil(boundX / step) * step;
+            const maxY = Math.ceil(boundY / step) * step;
+            for (let gx = -maxX; gx <= maxX; gx += step) {
+                const major = gx % 50 === 0;
+                gridLines += `<line x1="${gx}" y1="${-boundY}" x2="${gx}" y2="${boundY}" stroke="${major ? '#1e3a5f' : '#0f1b2e'}" stroke-width="${major ? 0.45 : 0.25}"/>`;
+            }
+            for (let gy = -maxY; gy <= maxY; gy += step) {
+                const major = gy % 50 === 0;
+                gridLines += `<line x1="${-boundX}" y1="${gy}" x2="${boundX}" y2="${gy}" stroke="${major ? '#1e3a5f' : '#0f1b2e'}" stroke-width="${major ? 0.45 : 0.25}"/>`;
+            }
+
+            // Cotas técnicas
+            const dimYTop = -(halfL + R + dy * 0.5 + 16);
+            const dimXLeft = -(dx * 0.5 + R + 16);
+
+            return `
+            <rect x="${-boundX}" y="${-boundY}" width="${boundX * 2}" height="${boundY * 2}" fill="#060b14"/>
+            <g id="grid">${gridLines}</g>
+
+            <!-- Ejes de los dos óvalos principales y el anillo amarillo (tubos reales Ø D) -->
+            <g id="tubes-width" fill="none" stroke-linecap="round" stroke-linejoin="round" opacity="0.34">
+                <path d="${stadiumPath(c1.x, c1.y, L, R)}" stroke="#06b6d4" stroke-width="${D}"/>
+                <path d="${stadiumPath(c2.x, c2.y, L, R)}" stroke="#10b981" stroke-width="${D}"/>
+                <g transform="rotate(${angleDeg.toFixed(2)})">
+                    <path d="${horizontalStadiumPath(m.d, ra)}" stroke="#fbbf24" stroke-width="${D}"/>
+                </g>
+                <line x1="${topP1.x}" y1="${topP1.y}" x2="${topP2.x}" y2="${topP2.y}" stroke="#fb7185" stroke-width="${D}"/>
+                <line x1="${botP1.x}" y1="${botP1.y}" x2="${botP2.x}" y2="${botP2.y}" stroke="#fb7185" stroke-width="${D}"/>
+            </g>
+
+            <!-- Líneas de eje centrales limpias -->
+            <g id="center-axes" fill="none" stroke-linecap="round" stroke-linejoin="round">
+                <path d="${stadiumPath(c1.x, c1.y, L, R)}" stroke="#22d3ee" stroke-width="0.9"/>
+                <path d="${stadiumPath(c2.x, c2.y, L, R)}" stroke="#34d399" stroke-width="0.9"/>
+                <g transform="rotate(${angleDeg.toFixed(2)})">
+                    <path d="${horizontalStadiumPath(m.d, ra)}" stroke="#fcd34d" stroke-width="0.9" stroke-dasharray="3 1.8"/>
+                </g>
+                <!-- Tangentes exteriores resaltadas -->
+                <line x1="${topP1.x}" y1="${topP1.y}" x2="${topP2.x}" y2="${topP2.y}" stroke="#fb7185" stroke-width="1.35"/>
+                <line x1="${botP1.x}" y1="${botP1.y}" x2="${botP2.x}" y2="${botP2.y}" stroke="#fb7185" stroke-width="1.35"/>
+            </g>
+
+            <!-- Centros y diagonal de referencia -->
+            <g id="centers">
+                <line x1="${c1.x}" y1="${c1.y}" x2="${c2.x}" y2="${c2.y}" stroke="#94a3b8" stroke-width="0.5" stroke-dasharray="2 2"/>
+                <circle cx="${c1.x}" cy="${c1.y}" r="1.4" fill="#22d3ee"/>
+                <circle cx="${c2.x}" cy="${c2.y}" r="1.4" fill="#34d399"/>
+                <circle cx="0" cy="0" r="1.2" fill="#fbbf24"/>
+            </g>
+
+            <!-- Cotas técnicas -->
+            <g id="dimensions" font-family="Inter, sans-serif" font-size="3.8" fill="#cbd5e1" stroke="#64748b" stroke-width="0.35">
+                <!-- Cota ΔX -->
+                <line x1="${c1.x}" y1="${dimYTop}" x2="${c2.x}" y2="${dimYTop}"/>
+                <line x1="${c1.x}" y1="${dimYTop - 2.2}" x2="${c1.x}" y2="${c1.y}" stroke-dasharray="1.2 1.2" opacity="0.55"/>
+                <line x1="${c2.x}" y1="${dimYTop - 2.2}" x2="${c2.x}" y2="${c2.y}" stroke-dasharray="1.2 1.2" opacity="0.55"/>
+                <text x="0" y="${dimYTop - 2}" text-anchor="middle" stroke="none" fill="#38bdf8" font-weight="600">ΔX = ${dx} m</text>
+
+                <!-- Cota L (recta óvalo izquierdo) -->
+                <line x1="${dimXLeft}" y1="${c1.y - halfL}" x2="${dimXLeft}" y2="${c1.y + halfL}"/>
+                <line x1="${dimXLeft - 2}" y1="${c1.y - halfL}" x2="${c1.x - R}" y2="${c1.y - halfL}" stroke-dasharray="1.2 1.2" opacity="0.55"/>
+                <line x1="${dimXLeft - 2}" y1="${c1.y + halfL}" x2="${c1.x - R}" y2="${c1.y + halfL}" stroke-dasharray="1.2 1.2" opacity="0.55"/>
+                <text x="${dimXLeft - 2.8}" y="${c1.y}" text-anchor="middle" stroke="none" fill="#22d3ee" font-weight="600" transform="rotate(-90 ${dimXLeft - 2.8} ${c1.y})">L = ${L} m</text>
+
+                <!-- Cota ΔY (derecha) -->
+                <line x1="${boundX - 18}" y1="${c1.y}" x2="${boundX - 18}" y2="${c2.y}"/>
+                <line x1="${c2.x}" y1="${c2.y}" x2="${boundX - 16}" y2="${c2.y}" stroke-dasharray="1.2 1.2" opacity="0.45"/>
+                <line x1="${c1.x}" y1="${c1.y}" x2="${boundX - 16}" y2="${c1.y}" stroke-dasharray="1.2 1.2" opacity="0.45"/>
+                <text x="${boundX - 15}" y="0" text-anchor="start" dominant-baseline="middle" stroke="none" fill="#34d399" font-weight="600">ΔY = ${dy} m</text>
+
+                <!-- Etiquetas de radios y diámetro -->
+                <text x="${c1.x}" y="${c1.y - halfL - R * 0.55}" text-anchor="middle" stroke="none" fill="#bae6fd">R = ${R} m</text>
+                <text x="${c2.x}" y="${c2.y + halfL + R * 0.65}" text-anchor="middle" stroke="none" fill="#a7f3d0">d = ${m.d.toFixed(1)} m</text>
+                <text x="0" y="${-ra - 4}" text-anchor="middle" stroke="none" fill="#fde68a" font-weight="600" transform="rotate(${angleDeg.toFixed(2)})">r_a = ${ra} m · D = ${D.toFixed(1)} m</text>
+
+                <!-- Título técnico en esquina inferior derecha -->
+                <text x="${boundX - 6}" y="${boundY - 8}" text-anchor="end" stroke="none" fill="#94a3b8" font-size="3.6">EXOTORO9 · COTA 0 · DES. EXT: ${m.extPhysical.toFixed(2)} m · CAMINOS: ${m.sumPaths.toFixed(2)} m (${m.ratio.toFixed(2)}×)</text>
+            </g>`;
+        }
+
+        function render2D() {
+            const svgEl = document.getElementById('cad-svg');
+            const m = computeMetrics();
+            const boundX = Math.max(Math.abs(params.dx / 2) + params.R + m.rTube, m.d * 0.5 + params.ra + m.rTube) + 46;
+            const boundY = Math.max(Math.abs(params.dy / 2) + params.L * 0.5 + params.R + m.rTube, m.d * 0.5 + params.ra + m.rTube) + 46;
+            svgEl.setAttribute('viewBox', `${-boundX} ${-boundY} ${boundX * 2} ${boundY * 2}`);
+            svgEl.innerHTML = buildSVGContent();
+        }
+
+        /**
+         * Curva cerrada de estadio para Three.js
+         */
+        function makeStadiumCurve3D(cx, cz, straight, radius, rotY = 0, yPos = 0) {
+            const pts = [];
+            const halfL = straight * 0.5;
+            const arcSteps = 24;
+            const straightSteps = 10;
+            const cosA = Math.cos(rotY);
+            const sinA = Math.sin(rotY);
+
+            const push = (lx, lz) => {
+                const wx = lx * cosA - lz * sinA + cx;
+                const wz = lx * sinA + lz * cosA + cz;
+                pts.push(new THREE.Vector3(wx, yPos, wz));
+            };
+
+            for (let i = 0; i < straightSteps; i++) push(radius, -halfL + (i / straightSteps) * straight);
+            for (let i = 0; i < arcSteps; i++) {
+                const a = (i / arcSteps) * Math.PI;
+                push(radius * Math.cos(a), halfL + radius * Math.sin(a));
+            }
+            for (let i = 0; i < straightSteps; i++) push(-radius, halfL - (i / straightSteps) * straight);
+            for (let i = 0; i < arcSteps; i++) {
+                const a = Math.PI + (i / arcSteps) * Math.PI;
+                push(radius * Math.cos(a), -halfL + radius * Math.sin(a));
+            }
+            return new THREE.CatmullRomCurve3(pts, true, 'centripetal');
+        }
+
+        function initThree() {
+            if (threeInitialized) return;
+            threeInitialized = true;
+
+            const container = document.getElementById('view-3d');
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x060a12);
+            scene.fog = new THREE.FogExp2(0x060a12, 0.0018);
+
+            camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.2, 1000);
+            camera.position.set(100, 115, 130);
+
+            renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            container.appendChild(renderer.domElement);
+
+            controls = new THREE.OrbitControls(camera, renderer.domElement);
+            controls.enableDamping = true;
+            controls.dampingFactor = 0.06;
+            controls.maxPolarAngle = Math.PI / 2 - 0.01;
+            controls.target.set(0, 4, 0);
+
+            scene.add(new THREE.HemisphereLight(0xe0f2fe, 0x0f172a, 0.95));
+            const sun = new THREE.DirectionalLight(0xffffff, 1.25);
+            sun.position.set(120, 200, 100);
+            scene.add(sun);
+
+            const grid10 = new THREE.GridHelper(320, 32, 0x1e293b, 0x0f172a);
+            scene.add(grid10);
+            const grid50 = new THREE.GridHelper(320, 6.4, 0x38bdf8, 0x1e3a5f);
+            grid50.position.y = 0.03;
+            grid50.material.opacity = 0.4;
+            grid50.material.transparent = true;
+            scene.add(grid50);
+
+            structureGroup3D = new THREE.Group();
+            scene.add(structureGroup3D);
+
+            rebuild3D();
+            animate3D();
+        }
+
+        function rebuild3D() {
+            if (!threeInitialized) return;
+            while (structureGroup3D.children.length > 0) {
+                const c = structureGroup3D.children[0];
+                if (c.geometry) c.geometry.dispose();
+                if (c.material) c.material.dispose();
+                structureGroup3D.remove(c);
+            }
+
+            const { dx, dy, L, R, ra, D } = params;
+            const rTube = D * 0.5;
+            const d = Math.hypot(dx, dy);
+            const halfL = L * 0.5;
+            const c1 = { x: -dx / 2, z: -dy / 2 };
+            const c2 = { x: dx / 2, z: dy / 2 };
+            const angleY = Math.atan2(dx, dy);
+
+            const addTube = (curve, color, closed = true) => {
+                const geo = new THREE.TubeGeometry(curve, 120, rTube, 18, closed);
+                const mat = new THREE.MeshStandardMaterial({
+                    color,
+                    metalness: 0.28,
+                    roughness: 0.35,
+                    transparent: true,
+                    opacity: 0.85,
+                    side: THREE.DoubleSide
+                });
+                structureGroup3D.add(new THREE.Mesh(geo, mat));
+            };
+
+            // 1. Óvalo Azul y Verde
+            addTube(makeStadiumCurve3D(c1.x, c1.z, L, R, 0, rTube), 0x06b6d4, true);
+            addTube(makeStadiumCurve3D(c2.x, c2.z, L, R, 0, rTube), 0x10b981, true);
+
+            // 2. Anillo Amarillo transversal
+            addTube(makeStadiumCurve3D(0, 0, d, ra, angleY, rTube), 0xfbbf24, true);
+
+            // 3. Dos tangentes exteriores puras (Rosa/Coral)
+            const topCurve = new THREE.LineCurve3(
+                new THREE.Vector3(c1.x, rTube, c1.z - halfL - R),
+                new THREE.Vector3(c2.x, rTube, c2.z - halfL - R)
+            );
+            const botCurve = new THREE.LineCurve3(
+                new THREE.Vector3(c1.x, rTube, c1.z + halfL + R),
+                new THREE.Vector3(c2.x, rTube, c2.z + halfL + R)
+            );
+            addTube(topCurve, 0xfb7185, false);
+            addTube(botCurve, 0xfb7185, false);
+        }
+
+        function animate3D() {
+            if (!threeInitialized) return;
+            requestAnimationFrame(animate3D);
+            if (currentView === '3d') {
+                controls.update();
+                renderer.render(scene, camera);
+            }
+        }
+
+        function updateAll() {
+            const m = computeMetrics();
+            document.getElementById('val-dx').textContent = `${params.dx} m`;
+            document.getElementById('val-dy').textContent = `${params.dy} m`;
+            document.getElementById('val-L').textContent = `${params.L} m`;
+            document.getElementById('val-R').textContent = `${params.R} m`;
+            document.getElementById('val-ra').textContent = `${params.ra} m`;
+            document.getElementById('val-D').textContent = `${params.D.toFixed(1)} m`;
+            document.getElementById('val-diag').textContent = `d = ${m.d.toFixed(2)} m`;
+
+            document.getElementById('hud-sum').textContent = `${m.sumPaths.toFixed(2)} m`;
+            document.getElementById('hud-ext').textContent = `${m.extPhysical.toFixed(2)} m`;
+            document.getElementById('hud-ratio').textContent = `${m.ratio.toFixed(2)}×`;
+
+            render2D();
+            rebuild3D();
+        }
+
+        function showToast(msg) {
+            const toast = document.getElementById('toast');
+            toast.textContent = msg;
+            toast.classList.remove('opacity-0');
+            setTimeout(() => toast.classList.add('opacity-0'), 2600);
+        }
+
+        function downloadFile(content, filename, mimeType) {
+            const blob = new Blob([content], { type: mimeType });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = filename;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            showToast(`Descargado: ${filename}`);
+        }
+
+        /**
+         * 1. Exportar SVG vectorial limpio
+         */
+        function exportSVG() {
+            const m = computeMetrics();
+            const boundX = Math.max(Math.abs(params.dx / 2) + params.R + m.rTube, m.d * 0.5 + params.ra + m.rTube) + 46;
+            const boundY = Math.max(Math.abs(params.dy / 2) + params.L * 0.5 + params.R + m.rTube, m.d * 0.5 + params.ra + m.rTube) + 46;
+            const fullSVG = `<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="${-boundX} ${-boundY} ${boundX * 2} ${boundY * 2}" width="1600" height="1200">
+${buildSVGContent()}
+</svg>`;
+            downloadFile(fullSVG, 'exotoro9_plano_acotado.svg', 'image/svg+xml;charset=utf-8');
+        }
+
+        /**
+         * 2. Exportar script paramétrico OpenSCAD (.scad)
+         */
+        function exportSCAD() {
+            const { dx, dy, L, R, ra, D } = params;
+            const d = Math.hypot(dx, dy).toFixed(3);
+            const angle = (Math.atan2(dy, dx) * 180 / Math.PI).toFixed(3);
+            const scad = `// ============================================================
+// EXOTORO9 - Generador Paramétrico OpenSCAD (Cota 0)
+// Generado automáticamente desde Exotoro9 CAD 2D/3D
+// ============================================================
+
+dx = ${dx};          // Separación horizontal entre óvalos (m)
+dy = ${dy};          // Desfase vertical entre óvalos (m)
+L  = ${L};           // Longitud de las rectas principales (m)
+R  = ${R};           // Radio de eje de los óvalos principales (m)
+ra = ${ra};          // Radio de eje del anillo transversal amarillo (m)
+D  = ${D};           // Diámetro exterior de los tubos (m)
+
+$fn = 48;
+r_tube = D / 2;
+d_diag = sqrt(dx*dx + dy*dy); // ${d} m
+ang_diag = atan2(dy, dx);     // ${angle} deg
+
+// Módulo de tramo recto tubular
+module tube_segment(p1, p2, rad) {
+    hull() {
+        translate(p1) sphere(r = rad);
+        translate(p2) sphere(r = rad);
+    }
+}
+
+// Módulo de anillo tipo estadio en plano XY
+module stadium_ring(straight, rad_axis, rad_tube) {
+    hl = straight / 2;
+    // Dos tramos rectos
+    tube_segment([ rad_axis, -hl, rad_tube], [ rad_axis,  hl, rad_tube], rad_tube);
+    tube_segment([-rad_axis, -hl, rad_tube], [-rad_axis,  hl, rad_tube], rad_tube);
+    // Dos semicírculos (aproximados por polilínea de esferas con hull)
+    steps = 20;
+    for (i = [0 : steps - 1]) {
+        a1 = i * 180 / steps;
+        a2 = (i + 1) * 180 / steps;
+        tube_segment(
+            [rad_axis * cos(a1), hl + rad_axis * sin(a1), rad_tube],
+            [rad_axis * cos(a2), hl + rad_axis * sin(a2), rad_tube],
+            rad_tube
+        );
+        tube_segment(
+            [-rad_axis * cos(a1), -hl - rad_axis * sin(a1), rad_tube],
+            [-rad_axis * cos(a2), -hl - rad_axis * sin(a2), rad_tube],
+            rad_tube
+        );
+    }
+}
+
+module exotoro9() {
+    // 1. Óvalo Azul (superior-izquierda)
+    color("Cyan")
+        translate([-dx/2, -dy/2, 0])
+            stadium_ring(L, R, r_tube);
+
+    // 2. Óvalo Verde (inferior-derecha)
+    color("MediumSpringGreen")
+        translate([ dx/2,  dy/2, 0])
+            stadium_ring(L, R, r_tube);
+
+    // 3. Anillo Amarillo transversal (alineado a la diagonal)
+    color("Gold")
+        rotate([0, 0, ang_diag - 90])
+            stadium_ring(d_diag, ra, r_tube);
+
+    // 4. Dos tangentes exteriores puras (Rosa/Coral)
+    color("LightCoral") {
+        tube_segment([-dx/2, -dy/2 - L/2 - R, r_tube], [dx/2, dy/2 - L/2 - R, r_tube], r_tube);
+        tube_segment([-dx/2, -dy/2 + L/2 + R, r_tube], [dx/2, dy/2 + L/2 + R, r_tube], r_tube);
+    }
+}
+
+exotoro9();
+`;
+            downloadFile(scad, 'exotoro9_parametrico.scad', 'text/plain;charset=utf-8');
+        }
+
+        /**
+         * 3. Exportar STL ASCII válido directamente desde la geometría 3D de Three.js
+         */
+        function exportSTL() {
+            if (!threeInitialized) initThree();
+            structureGroup3D.updateMatrixWorld(true);
+
+            let stl = 'solid exotoro9\n';
+            const vA = new THREE.Vector3();
+            const vB = new THREE.Vector3();
+            const vC = new THREE.Vector3();
+            const cb = new THREE.Vector3();
+            const ab = new THREE.Vector3();
+
+            structureGroup3D.traverse((child) => {
+                if (!child.isMesh || !child.geometry) return;
+                const geom = child.geometry.index ? child.geometry.toNonIndexed() : child.geometry;
+                const pos = geom.getAttribute('position');
+                const mat = child.matrixWorld;
+
+                for (let i = 0; i < pos.count; i += 3) {
+                    vA.fromBufferAttribute(pos, i).applyMatrix4(mat);
+                    vB.fromBufferAttribute(pos, i + 1).applyMatrix4(mat);
+                    vC.fromBufferAttribute(pos, i + 2).applyMatrix4(mat);
+
+                    cb.subVectors(vC, vB);
+                    ab.subVectors(vA, vB);
+                    cb.cross(ab).normalize();
+
+                    stl += `  facet normal ${cb.x.toFixed(6)} ${cb.y.toFixed(6)} ${cb.z.toFixed(6)}\n`;
+                    stl += `    outer loop\n`;
+                    stl += `      vertex ${vA.x.toFixed(6)} ${vA.y.toFixed(6)} ${vA.z.toFixed(6)}\n`;
+                    stl += `      vertex ${vB.x.toFixed(6)} ${vB.y.toFixed(6)} ${vB.z.toFixed(6)}\n`;
+                    stl += `      vertex ${vC.x.toFixed(6)} ${vC.y.toFixed(6)} ${vC.z.toFixed(6)}\n`;
+                    stl += `    endloop\n`;
+                    stl += `  endfacet\n`;
+                }
+            });
+
+            stl += 'endsolid exotoro9\n';
+            downloadFile(stl, 'exotoro9_modelo_3d.stl', 'model/stl');
+        }
+
+        function setView(view) {
+            currentView = view;
+            const v2 = document.getElementById('view-2d');
+            const v3 = document.getElementById('view-3d');
+            const b2 = document.getElementById('btn-view-2d');
+            const b3 = document.getElementById('btn-view-3d');
+
+            if (view === '2d') {
+                v2.classList.remove('hidden');
+                v3.classList.add('hidden');
+                b2.className = 'py-1.5 px-2 rounded-lg text-[11px] font-medium transition-all bg-cyan-600 text-white shadow cursor-pointer';
+                b3.className = 'py-1.5 px-2 rounded-lg text-[11px] font-medium transition-all text-slate-300 hover:text-white cursor-pointer';
+                render2D();
+            } else {
+                v2.classList.add('hidden');
+                v3.classList.remove('hidden');
+                b3.className = 'py-1.5 px-2 rounded-lg text-[11px] font-medium transition-all bg-emerald-600 text-white shadow cursor-pointer';
+                b2.className = 'py-1.5 px-2 rounded-lg text-[11px] font-medium transition-all text-slate-300 hover:text-white cursor-pointer';
+                initThree();
+                onWindowResize();
+                rebuild3D();
+            }
+        }
+
+        function syncPanelVisibility() {
+            const panel = document.getElementById('control-panel');
+            const txt = document.getElementById('toggle-text');
+            if (panelOpen) {
+                panel.classList.remove('opacity-0', 'translate-x-4', 'pointer-events-none');
+                txt.textContent = 'Ocultar';
+            } else {
+                panel.classList.add('opacity-0', 'translate-x-4', 'pointer-events-none');
+                txt.textContent = 'Controles';
+            }
+        }
+
+        function bindEvents() {
+            const map = [
+                ['slider-dx', 'dx'], ['slider-dy', 'dy'], ['slider-L', 'L'],
+                ['slider-R', 'R'], ['slider-ra', 'ra'], ['slider-D', 'D']
+            ];
+            map.forEach(([id, key]) => {
+                document.getElementById(id).addEventListener('input', (e) => {
+                    params[key] = parseFloat(e.target.value);
+                    updateAll();
+                });
+            });
+
+            document.getElementById('btn-reset').addEventListener('click', () => {
+                Object.assign(params, DEFAULTS);
+                map.forEach(([id, key]) => { document.getElementById(id).value = params[key]; });
+                updateAll();
+            });
+
+            document.getElementById('btn-view-2d').addEventListener('click', () => setView('2d'));
+            document.getElementById('btn-view-3d').addEventListener('click', () => setView('3d'));
+
+            document.getElementById('btn-export-svg').addEventListener('click', exportSVG);
+            document.getElementById('btn-export-scad').addEventListener('click', exportSCAD);
+            document.getElementById('btn-export-stl').addEventListener('click', exportSTL);
+
+            document.getElementById('toggle-panel-btn').addEventListener('click', () => {
+                panelOpen = !panelOpen;
+                syncPanelVisibility();
+            });
+
+            window.addEventListener('resize', onWindowResize);
+        }
+
+        function onWindowResize() {
+            if (threeInitialized) {
+                camera.aspect = window.innerWidth / window.innerHeight;
+                camera.updateProjectionMatrix();
+                renderer.setSize(window.innerWidth, window.innerHeight);
+            }
+        }
+
+        window.onload = function () {
+            syncPanelVisibility();
+            bindEvents();
+            updateAll();
+        };
+    </script>
+</body>
+</html>
+```
