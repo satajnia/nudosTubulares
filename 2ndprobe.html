@@ -1,0 +1,747 @@
+```html
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Módulo Base de 3 Anillos - Laberinto Orgánico Deformable</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Three.js r128 -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <!-- OrbitControls r128 -->
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <!-- Google Font: Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            margin: 0;
+            overflow: hidden;
+            background-color: #060a12;
+            color: #e2e8f0;
+            user-select: none;
+        }
+        canvas {
+            display: block;
+            width: 100vw;
+            height: 100vh;
+            outline: none;
+        }
+        input[type="range"] {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 100%;
+            height: 5px;
+            border-radius: 999px;
+            background: rgba(148, 163, 184, 0.22);
+            outline: none;
+        }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 14px;
+            height: 14px;
+            border-radius: 50%;
+            background: #38bdf8;
+            cursor: pointer;
+            box-shadow: 0 0 10px rgba(56, 189, 248, 0.75);
+            transition: transform 0.15s ease;
+        }
+        input[type="range"]::-webkit-slider-thumb:hover {
+            transform: scale(1.18);
+        }
+        .panel-scroll::-webkit-scrollbar {
+            width: 4px;
+        }
+        .panel-scroll::-webkit-scrollbar-thumb {
+            background: rgba(148, 163, 184, 0.3);
+            border-radius: 4px;
+        }
+    </style>
+</head>
+<body class="relative w-screen h-screen overflow-hidden bg-slate-950">
+
+    <!-- Contenedor WebGL -->
+    <div id="canvas-container" class="absolute inset-0 w-full h-full"></div>
+
+    <!-- Cabecera superior izquierda -->
+    <div class="absolute top-4 left-4 z-20 pointer-events-none flex flex-col gap-1.5">
+        <div class="inline-flex items-center gap-2.5 bg-slate-900/80 backdrop-blur-md border border-slate-700/60 px-4 py-2.5 rounded-2xl shadow-xl">
+            <span class="w-2.5 h-2.5 rounded-full bg-cyan-400 animate-pulse shadow-[0_0_8px_#22d3ee]"></span>
+            <div>
+                <h1 class="text-sm sm:text-base font-semibold tracking-tight text-white leading-tight">Módulo Base de 3 Anillos</h1>
+                <p class="text-[10px] sm:text-[11px] text-slate-400">Laberinto Orgánico Deformable · Nodos en cruces</p>
+            </div>
+        </div>
+        <div id="status-badge" class="inline-flex w-fit items-center bg-slate-900/65 backdrop-blur-md border border-slate-700/40 px-3 py-1 rounded-xl text-[11px] text-cyan-300 font-medium">
+            Modo: Órbita 3D Libre
+        </div>
+    </div>
+
+    <!-- Panel compacto de métricas en tiempo real (esquina inferior izquierda) -->
+    <div class="absolute bottom-4 left-4 z-20 pointer-events-none bg-slate-900/80 backdrop-blur-md border border-slate-700/60 rounded-2xl px-4 py-3 shadow-xl flex flex-wrap sm:flex-nowrap gap-4 sm:gap-5">
+        <div>
+            <div class="text-[10px] uppercase tracking-wider text-slate-400 font-medium">Nodos / Cruces</div>
+            <div id="metric-nodes" class="text-base sm:text-lg font-bold font-mono text-emerald-400 leading-tight">0</div>
+        </div>
+        <div class="w-px bg-slate-700/60 hidden sm:block"></div>
+        <div>
+            <div class="text-[10px] uppercase tracking-wider text-slate-400 font-medium">Recorrido total</div>
+            <div id="metric-length" class="text-base sm:text-lg font-bold font-mono text-cyan-300 leading-tight">0 m</div>
+        </div>
+        <div class="w-px bg-slate-700/60 hidden sm:block"></div>
+        <div>
+            <div class="text-[10px] uppercase tracking-wider text-slate-400 font-medium">Altura total</div>
+            <div id="metric-height" class="text-base sm:text-lg font-bold font-mono text-amber-300 leading-tight">0.0 m</div>
+        </div>
+    </div>
+
+    <!-- Botón para colapsar/expandir panel -->
+    <button id="toggle-panel-btn" class="absolute top-4 right-4 z-30 flex items-center gap-2 bg-slate-900/85 hover:bg-slate-800/95 backdrop-blur-md border border-slate-700/70 text-slate-100 px-3.5 py-2 rounded-xl shadow-lg transition-all text-xs font-medium cursor-pointer">
+        <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 text-cyan-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" />
+        </svg>
+        <span id="toggle-text">Ocultar panel</span>
+    </button>
+
+    <!-- Panel lateral de control -->
+    <aside id="control-panel" class="absolute top-16 right-4 z-20 w-[calc(100vw-2rem)] max-w-[330px] max-h-[calc(100vh-5.5rem)] overflow-y-auto panel-scroll bg-slate-900/86 backdrop-blur-xl border border-slate-700/60 rounded-2xl p-4 shadow-2xl transition-all duration-300 space-y-4">
+
+        <!-- Modo de Exploración -->
+        <div>
+            <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1.5">Modo de Visualización</label>
+            <div class="grid grid-cols-2 gap-1.5 bg-slate-950/60 p-1 rounded-xl border border-slate-800">
+                <button id="mode-orbit" class="py-1.5 px-2 rounded-lg text-xs font-medium transition-all bg-cyan-600 text-white shadow cursor-pointer">
+                    Órbita 3D
+                </button>
+                <button id="mode-interior" class="py-1.5 px-2 rounded-lg text-xs font-medium transition-all text-slate-300 hover:text-white cursor-pointer">
+                    Recorrido interior
+                </button>
+            </div>
+        </div>
+
+        <!-- Selector de anillo y velocidad (solo en modo recorrido interior) -->
+        <div id="interior-controls" class="p-3 rounded-xl bg-slate-800/55 border border-slate-700/50 space-y-2.5 hidden">
+            <label for="ring-select" class="block text-[11px] font-semibold uppercase tracking-wider text-emerald-400">Anillo a recorrer</label>
+            <select id="ring-select" class="w-full bg-slate-900 border border-slate-600/70 text-slate-100 text-xs rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-emerald-500/70 cursor-pointer">
+                <option value="0">Anillo 1 — Base (Cian)</option>
+                <option value="1">Anillo 2 — Intermedio (Ámbar)</option>
+                <option value="2">Anillo 3 — Superior (Esmeralda)</option>
+            </select>
+            <div>
+                <div class="flex justify-between text-xs mb-1">
+                    <span class="text-slate-300">Velocidad de recorrido</span>
+                    <span id="val-speed" class="font-mono text-emerald-300">1.0x</span>
+                </div>
+                <input id="slider-speed" type="range" min="0" max="3.5" step="0.1" value="1.0">
+            </div>
+        </div>
+
+        <!-- Sliders de deformación en tiempo real -->
+        <div class="p-3 rounded-xl bg-slate-800/45 border border-slate-700/50 space-y-3">
+            <div class="text-[11px] font-semibold uppercase tracking-wider text-cyan-400">Deformación en Tiempo Real</div>
+
+            <!-- Ondulación orgánica (X/Z) -->
+            <div>
+                <div class="flex justify-between text-xs mb-1">
+                    <span class="text-slate-300">Ondulación orgánica (X/Z)</span>
+                    <span id="val-wave" class="font-mono text-cyan-300">4.0 m</span>
+                </div>
+                <input id="slider-wave" type="range" min="0" max="14" step="0.5" value="4.0">
+            </div>
+
+            <!-- Relieve vertical (efecto Pringles) -->
+            <div>
+                <div class="flex justify-between text-xs mb-1">
+                    <span class="text-slate-300">Relieve vertical (Pringles)</span>
+                    <span id="val-pringles" class="font-mono text-cyan-300">4.5 m</span>
+                </div>
+                <input id="slider-pringles" type="range" min="0" max="15" step="0.5" value="4.5">
+            </div>
+
+            <!-- Desfase / Separación diagonal -->
+            <div>
+                <div class="flex justify-between text-xs mb-1">
+                    <span class="text-slate-300">Separación diagonal</span>
+                    <span id="val-diag" class="font-mono text-cyan-300">24 m</span>
+                </div>
+                <input id="slider-diag" type="range" min="10" max="42" step="1" value="24">
+            </div>
+
+            <!-- Separación entre capas (Altura) -->
+            <div>
+                <div class="flex justify-between text-xs mb-1">
+                    <span class="text-slate-300">Separación entre capas</span>
+                    <span id="val-layer" class="font-mono text-cyan-300">9.0 m</span>
+                </div>
+                <input id="slider-layer" type="range" min="0" max="18" step="0.5" value="9.0">
+            </div>
+
+            <!-- Torsión global -->
+            <div>
+                <div class="flex justify-between text-xs mb-1">
+                    <span class="text-slate-300">Torsión global</span>
+                    <span id="val-twist" class="font-mono text-cyan-300">0°</span>
+                </div>
+                <input id="slider-twist" type="range" min="-60" max="60" step="1" value="0">
+            </div>
+
+            <!-- Diámetro del tubo -->
+            <div>
+                <div class="flex justify-between text-xs mb-1">
+                    <span class="text-slate-300">Diámetro del tubo</span>
+                    <span id="val-diam" class="font-mono text-cyan-300">8.0 m</span>
+                </div>
+                <input id="slider-diam" type="range" min="4" max="12" step="0.5" value="8.0">
+            </div>
+        </div>
+
+        <!-- Controles visuales -->
+        <div class="space-y-3 pt-1">
+            <div>
+                <div class="flex justify-between text-xs mb-1">
+                    <span class="text-slate-300 font-medium">Opacidad de los tubos</span>
+                    <span id="val-opacity" class="font-mono text-cyan-300">80%</span>
+                </div>
+                <input id="slider-opacity" type="range" min="0.15" max="1" step="0.05" value="0.80">
+            </div>
+
+            <div class="space-y-2.5 pt-2 border-t border-slate-700/60">
+                <label class="flex items-center justify-between cursor-pointer">
+                    <span class="text-xs text-slate-300">Modo malla (Wireframe)</span>
+                    <input id="toggle-wireframe" type="checkbox" class="sr-only peer">
+                    <div class="w-9 h-5 bg-slate-700 rounded-full peer peer-checked:bg-cyan-500 relative transition-colors after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-4"></div>
+                </label>
+                <label class="flex items-center justify-between cursor-pointer">
+                    <span class="text-xs text-slate-300">Mostrar nodos de conexión</span>
+                    <input id="toggle-nodes" type="checkbox" checked class="sr-only peer">
+                    <div class="w-9 h-5 bg-slate-700 rounded-full peer peer-checked:bg-emerald-500 relative transition-colors after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-4"></div>
+                </label>
+            </div>
+
+            <!-- Leyenda de colores -->
+            <div class="flex items-center justify-between text-[10px] text-slate-300 pt-2 border-t border-slate-700/60 px-1">
+                <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-cyan-400"></span>Anillo 1</span>
+                <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-amber-400"></span>Anillo 2</span>
+                <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>Anillo 3</span>
+            </div>
+
+            <!-- Botón Restablecer -->
+            <button id="btn-reset" class="w-full py-2 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600/70 text-xs font-medium text-slate-100 transition cursor-pointer">
+                Restablecer forma base
+            </button>
+        </div>
+    </aside>
+
+    <script>
+        /**
+         * Configuración y estado global de la simulación
+         */
+        const DEFAULT_STATE = {
+            waveAmp: 4.0,       // Ondulación orgánica en planta (X/Z)
+            pringlesAmp: 4.5,   // Relieve vertical en silla de montar
+            diagonalOffset: 24, // Separación diagonal entre anillos consecutivos (m)
+            layerHeight: 9.0,   // Separación vertical entre capas (0 a 18 m)
+            twistDeg: 0,        // Torsión global del conjunto en grados
+            tubeDiameter: 8.0,  // Diámetro del tubo (m)
+            opacity: 0.80,
+            wireframe: false,
+            showNodes: true,
+            viewMode: 'orbit',  // 'orbit' | 'interior'
+            activeRing: 0,
+            speed: 1.0,
+            progress: 0,
+            panelOpen: true
+        };
+
+        const state = { ...DEFAULT_STATE };
+
+        // Colores armónicos para los 3 anillos
+        const RING_COLORS = [
+            { main: 0x06b6d4, emissive: 0x083344, name: 'Anillo 1 — Base (Cian)' },
+            { main: 0xf59e0b, emissive: 0x451a03, name: 'Anillo 2 — Intermedio (Ámbar)' },
+            { main: 0x10b981, emissive: 0x022c22, name: 'Anillo 3 — Superior (Esmeralda)' }
+        ];
+
+        // Geometría base del estadio (~290 m de perímetro base sin deformación)
+        const BASE_STRAIGHT = 56.0; // Dos rectas de 56 m
+        const BASE_RADIUS = 28.0;   // Dos semicírculos de radio 28 m -> 2*56 + 2*PI*28 ≈ 288 m
+
+        let scene, camera, renderer, controls;
+        let structureGroup, nodesGroup;
+        let ringCurves = [];       // Curvas 3D finales de cada anillo
+        let interiorLight;
+        let glowRings = [];        // Anillos luminosos de los nodos para animación sutil
+
+        /**
+         * Calcula el punto 3D deformado de un anillo específico en el parámetro t ∈ [0, 1)
+         */
+        function evaluateDeformedRingPoint(ringIndex, t, target = new THREE.Vector3()) {
+            const arcLen = Math.PI * BASE_RADIUS;
+            const totalLen = 2 * BASE_STRAIGHT + 2 * arcLen;
+            let d = ((t % 1) + 1) % 1 * totalLen;
+
+            const halfL = BASE_STRAIGHT / 2;
+            let lx = 0, lz = 0;
+
+            // 1. Forma base de pista ovalada/estadio orientada en Z (largo) y X (ancho)
+            if (d < BASE_STRAIGHT) {
+                lx = BASE_RADIUS;
+                lz = -halfL + d;
+            } else if (d < BASE_STRAIGHT + arcLen) {
+                const theta = ((d - BASE_STRAIGHT) / arcLen) * Math.PI;
+                lx = BASE_RADIUS * Math.cos(theta);
+                lz = halfL + BASE_RADIUS * Math.sin(theta);
+            } else if (d < 2 * BASE_STRAIGHT + arcLen) {
+                lx = -BASE_RADIUS;
+                lz = halfL - (d - BASE_STRAIGHT - arcLen);
+            } else {
+                const theta = Math.PI + ((d - 2 * BASE_STRAIGHT - arcLen) / arcLen) * Math.PI;
+                lx = BASE_RADIUS * Math.cos(theta);
+                lz = -halfL + BASE_RADIUS * Math.sin(theta);
+            }
+
+            // 2. Ondulación orgánica en planta (X/Z)
+            const u = t * Math.PI * 2;
+            const phase = ringIndex * 1.15;
+            if (state.waveAmp > 0) {
+                lx += state.waveAmp * Math.sin(2 * u + phase);
+                lz += (state.waveAmp * 0.72) * Math.cos(3 * u - phase * 0.7);
+            }
+
+            // 3. Relieve vertical tipo silla de montar ("Pringles")
+            const normX = lx / BASE_RADIUS;
+            const normZ = lz / (halfL + BASE_RADIUS);
+            const pringlesY = state.pringlesAmp * (normZ * normZ - normX * normX) * 0.65;
+
+            // 4. Desplazamiento en diagonal / cascada (Anillo 1 atrás-izq, 2 centro, 3 delante-der)
+            const shiftFactor = ringIndex - 1; // -1, 0, +1
+            const offsetX = shiftFactor * state.diagonalOffset * 0.92;
+            const offsetZ = shiftFactor * state.diagonalOffset * 0.78;
+
+            // Altura de capa
+            const baseLayerY = state.tubeDiameter * 0.5 + ringIndex * state.layerHeight;
+
+            let wx = lx + offsetX;
+            let wy = baseLayerY + pringlesY;
+            let wz = lz + offsetZ;
+
+            // 5. Torsión global en 3D alrededor del eje Y según la altura/posición radial
+            if (Math.abs(state.twistDeg) > 0.01) {
+                const twistRad = THREE.MathUtils.degToRad(state.twistDeg);
+                const angle = twistRad * ((wz / 75) + (shiftFactor * 0.25));
+                const cosA = Math.cos(angle);
+                const sinA = Math.sin(angle);
+                const rx = wx * cosA - wz * sinA;
+                const rz = wx * sinA + wz * cosA;
+                wx = rx;
+                wz = rz;
+            }
+
+            return target.set(wx, wy, wz);
+        }
+
+        /**
+         * Inicializa la escena Three.js
+         */
+        function init() {
+            const container = document.getElementById('canvas-container');
+
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x060a12);
+            scene.fog = new THREE.FogExp2(0x060a12, 0.0024);
+
+            camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.2, 1000);
+            camera.position.set(115, 88, 128);
+
+            renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            renderer.toneMapping = THREE.ACESFilmicToneMapping;
+            renderer.toneMappingExposure = 1.15;
+            container.appendChild(renderer.domElement);
+
+            controls = new THREE.OrbitControls(camera, renderer.domElement);
+            controls.enableDamping = true;
+            controls.dampingFactor = 0.06;
+            controls.maxPolarAngle = Math.PI / 2 - 0.01;
+            controls.maxDistance = 420;
+            controls.minDistance = 6;
+            controls.target.set(0, 14, 0);
+
+            // Iluminación equilibrada
+            scene.add(new THREE.HemisphereLight(0xbae6fd, 0x0f172a, 0.85));
+
+            const keyLight = new THREE.DirectionalLight(0xffffff, 1.25);
+            keyLight.position.set(120, 180, 100);
+            scene.add(keyLight);
+
+            const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.7);
+            rimLight.position.set(-140, 90, -120);
+            scene.add(rimLight);
+
+            interiorLight = new THREE.PointLight(0xffffff, 1.6, 55);
+            interiorLight.visible = false;
+            scene.add(interiorLight);
+
+            // Cuadrícula métrica de referencia (10 m y 50 m)
+            createScaledGrid();
+
+            // Grupos principales
+            structureGroup = new THREE.Group();
+            scene.add(structureGroup);
+
+            nodesGroup = new THREE.Group();
+            scene.add(nodesGroup);
+
+            rebuildStructure();
+            bindUI();
+            window.addEventListener('resize', onWindowResize);
+            animate();
+        }
+
+        function createScaledGrid() {
+            const size = 350;
+            const grid10 = new THREE.GridHelper(size, size / 10, 0x1e293b, 0x0d1526);
+            scene.add(grid10);
+
+            const grid50 = new THREE.GridHelper(size, size / 50, 0x22d3ee, 0x16324f);
+            grid50.position.y = 0.04;
+            grid50.material.opacity = 0.42;
+            grid50.material.transparent = true;
+            scene.add(grid50);
+
+            const floorGeo = new THREE.PlaneGeometry(size, size);
+            const floorMat = new THREE.MeshBasicMaterial({ color: 0x070d19, side: THREE.DoubleSide });
+            const floor = new THREE.Mesh(floorGeo, floorMat);
+            floor.rotation.x = -Math.PI / 2;
+            floor.position.y = -0.08;
+            scene.add(floor);
+        }
+
+        function disposeGroup(group) {
+            while (group.children.length > 0) {
+                const child = group.children[0];
+                if (child.geometry) child.geometry.dispose();
+                if (child.material) {
+                    if (Array.isArray(child.material)) child.material.forEach(m => m.dispose());
+                    else child.material.dispose();
+                }
+                group.remove(child);
+            }
+        }
+
+        /**
+         * Reconstruye los 3 anillos deformados y calcula dinámicamente los nodos de conexión
+         */
+        function rebuildStructure() {
+            disposeGroup(structureGroup);
+            disposeGroup(nodesGroup);
+            ringCurves = [];
+            glowRings = [];
+
+            const tubeRadius = state.tubeDiameter * 0.5;
+            const curveSamples = 180;
+            let totalLength = 0;
+            let minY = Infinity;
+            let maxY = -Infinity;
+
+            // 1. Crear curvas suaves cerradas y mallas tubulares
+            for (let i = 0; i < 3; i++) {
+                const pts = [];
+                for (let s = 0; s < curveSamples; s++) {
+                    const p = evaluateDeformedRingPoint(i, s / curveSamples);
+                    pts.push(p);
+                    if (p.y - tubeRadius < minY) minY = p.y - tubeRadius;
+                    if (p.y + tubeRadius > maxY) maxY = p.y + tubeRadius;
+                }
+
+                const curve = new THREE.CatmullRomCurve3(pts, true, 'centripetal');
+                ringCurves.push(curve);
+                totalLength += curve.getLength();
+
+                const tubeGeo = new THREE.TubeGeometry(curve, 220, tubeRadius, 24, true);
+                const mat = new THREE.MeshStandardMaterial({
+                    color: RING_COLORS[i].main,
+                    emissive: RING_COLORS[i].emissive,
+                    emissiveIntensity: state.viewMode === 'interior' ? 0.35 : 0.12,
+                    metalness: 0.28,
+                    roughness: 0.34,
+                    transparent: true,
+                    opacity: state.opacity,
+                    wireframe: state.wireframe,
+                    side: THREE.DoubleSide
+                });
+
+                const mesh = new THREE.Mesh(tubeGeo, mat);
+                structureGroup.add(mesh);
+
+                // Contorno sutil de malla cuando no está en wireframe para acentuar volumen
+                if (!state.wireframe) {
+                    const edgeMat = new THREE.MeshBasicMaterial({
+                        color: 0xffffff,
+                        wireframe: true,
+                        transparent: true,
+                        opacity: 0.045
+                    });
+                    structureGroup.add(new THREE.Mesh(tubeGeo, edgeMat));
+                }
+            }
+
+            // 2. Detectar todos los cruces en planta (X-Z) entre pares de anillos
+            const detectedNodes = [];
+            const xzThreshold = Math.max(3.6, tubeRadius * 0.95);
+            const mergeDistance = 14.0;
+
+            for (let i = 0; i < 3; i++) {
+                for (let j = i + 1; j < 3; j++) {
+                    const ptsA = ringCurves[i].getPoints(200);
+                    const ptsB = ringCurves[j].getPoints(200);
+
+                    for (let a = 0; a < ptsA.length; a++) {
+                        for (let b = 0; b < ptsB.length; b++) {
+                            const dx = ptsA[a].x - ptsB[b].x;
+                            const dz = ptsA[a].z - ptsB[b].z;
+                            const distXZ = Math.hypot(dx, dz);
+
+                            if (distXZ < xzThreshold) {
+                                const midX = (ptsA[a].x + ptsB[b].x) * 0.5;
+                                const midZ = (ptsA[a].z + ptsB[b].z) * 0.5;
+
+                                // Evitar duplicar nodos muy cercanos del mismo par
+                                const exists = detectedNodes.find(n =>
+                                    n.pair === `${i}-${j}` &&
+                                    Math.hypot(n.x - midX, n.z - midZ) < mergeDistance
+                                );
+
+                                if (!exists) {
+                                    detectedNodes.push({
+                                        pair: `${i}-${j}`,
+                                        x: midX,
+                                        z: midZ,
+                                        yLow: Math.min(ptsA[a].y, ptsB[b].y),
+                                        yHigh: Math.max(ptsA[a].y, ptsB[b].y)
+                                    });
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 3. Renderizar estructuras orgánicas de conexión en cada cruce
+            const nodeMat = new THREE.MeshStandardMaterial({
+                color: 0xe2e8f0,
+                emissive: 0x0f172a,
+                metalness: 0.45,
+                roughness: 0.25,
+                transparent: true,
+                opacity: Math.min(0.92, state.opacity + 0.12),
+                wireframe: state.wireframe,
+                side: THREE.DoubleSide
+            });
+
+            const ringMat = new THREE.MeshBasicMaterial({
+                color: 0x38bdf8,
+                transparent: true,
+                opacity: 0.85
+            });
+
+            detectedNodes.forEach(node => {
+                const verticalSpan = node.yHigh - node.yLow;
+                const midY = (node.yLow + node.yHigh) * 0.5;
+
+                if (verticalSpan < tubeRadius * 1.15) {
+                    // Rotonda / cámara orgánica esférica cuando están casi en el mismo plano
+                    const chamberGeo = new THREE.SphereGeometry(tubeRadius * 1.55, 22, 16);
+                    const chamber = new THREE.Mesh(chamberGeo, nodeMat);
+                    chamber.scale.set(1, 0.82, 1);
+                    chamber.position.set(node.x, midY, node.z);
+                    nodesGroup.add(chamber);
+                } else {
+                    // Hiperboloide / cámara de transición vertical orgánica entre niveles
+                    const profilePts = [];
+                    const steps = 14;
+                    const halfSpan = verticalSpan * 0.5;
+                    for (let s = 0; s <= steps; s++) {
+                        const f = (s / steps) * 2 - 1; // -1 a +1
+                        const y = f * halfSpan;
+                        // Cintura suave más ancha en los extremos y estilizada en el centro
+                        const r = tubeRadius * (0.85 + 0.52 * f * f);
+                        profilePts.push(new THREE.Vector2(r, y));
+                    }
+                    const latheGeo = new THREE.LatheGeometry(profilePts, 24);
+                    const connector = new THREE.Mesh(latheGeo, nodeMat);
+                    connector.position.set(node.x, midY, node.z);
+                    nodesGroup.add(connector);
+                }
+
+                // Anillo luminoso sutil para identificar perfectamente el punto de transición
+                const haloGeo = new THREE.TorusGeometry(tubeRadius * 1.48, 0.28, 12, 32);
+                const halo = new THREE.Mesh(haloGeo, ringMat);
+                halo.rotation.x = Math.PI / 2;
+                halo.position.set(node.x, midY, node.z);
+                nodesGroup.add(halo);
+                glowRings.push(halo);
+            });
+
+            nodesGroup.visible = state.showNodes;
+
+            // 4. Actualizar métricas en tiempo real
+            document.getElementById('metric-nodes').textContent = detectedNodes.length;
+            document.getElementById('metric-length').textContent = `${Math.round(totalLength)} m`;
+            document.getElementById('metric-height').textContent = `${Math.max(0, maxY - minY).toFixed(1)} m`;
+        }
+
+        function bindUI() {
+            const bindSlider = (id, key, labelId, suffix, fmt = (v) => v.toFixed(1)) => {
+                const el = document.getElementById(id);
+                el.addEventListener('input', (e) => {
+                    state[key] = parseFloat(e.target.value);
+                    document.getElementById(labelId).textContent = `${fmt(state[key])}${suffix}`;
+                    rebuildStructure();
+                });
+            };
+
+            bindSlider('slider-wave', 'waveAmp', 'val-wave', ' m');
+            bindSlider('slider-pringles', 'pringlesAmp', 'val-pringles', ' m');
+            bindSlider('slider-diag', 'diagonalOffset', 'val-diag', ' m', v => Math.round(v));
+            bindSlider('slider-layer', 'layerHeight', 'val-layer', ' m');
+            bindSlider('slider-twist', 'twistDeg', 'val-twist', '°', v => Math.round(v));
+            bindSlider('slider-diam', 'tubeDiameter', 'val-diam', ' m');
+
+            document.getElementById('slider-opacity').addEventListener('input', (e) => {
+                state.opacity = parseFloat(e.target.value);
+                document.getElementById('val-opacity').textContent = `${Math.round(state.opacity * 100)}%`;
+                rebuildStructure();
+            });
+
+            document.getElementById('slider-speed').addEventListener('input', (e) => {
+                state.speed = parseFloat(e.target.value);
+                document.getElementById('val-speed').textContent = `${state.speed.toFixed(1)}x`;
+            });
+
+            document.getElementById('ring-select').addEventListener('change', (e) => {
+                state.activeRing = parseInt(e.target.value, 10);
+                document.getElementById('status-badge').textContent = `Modo: Recorrido interior · ${RING_COLORS[state.activeRing].name}`;
+            });
+
+            document.getElementById('toggle-wireframe').addEventListener('change', (e) => {
+                state.wireframe = e.target.checked;
+                rebuildStructure();
+            });
+
+            document.getElementById('toggle-nodes').addEventListener('change', (e) => {
+                state.showNodes = e.target.checked;
+                nodesGroup.visible = state.showNodes;
+            });
+
+            const modeOrbit = document.getElementById('mode-orbit');
+            const modeInterior = document.getElementById('mode-interior');
+            const interiorControls = document.getElementById('interior-controls');
+
+            modeOrbit.addEventListener('click', () => {
+                state.viewMode = 'orbit';
+                controls.enabled = true;
+                interiorLight.visible = false;
+                interiorControls.classList.add('hidden');
+                modeOrbit.className = 'py-1.5 px-2 rounded-lg text-xs font-medium transition-all bg-cyan-600 text-white shadow cursor-pointer';
+                modeInterior.className = 'py-1.5 px-2 rounded-lg text-xs font-medium transition-all text-slate-300 hover:text-white cursor-pointer';
+                document.getElementById('status-badge').textContent = 'Modo: Órbita 3D Libre';
+                camera.position.set(115, 88, 128);
+                controls.target.set(0, 14, 0);
+                controls.update();
+                rebuildStructure();
+            });
+
+            modeInterior.addEventListener('click', () => {
+                state.viewMode = 'interior';
+                controls.enabled = false;
+                interiorLight.visible = true;
+                interiorControls.classList.remove('hidden');
+                modeInterior.className = 'py-1.5 px-2 rounded-lg text-xs font-medium transition-all bg-emerald-600 text-white shadow cursor-pointer';
+                modeOrbit.className = 'py-1.5 px-2 rounded-lg text-xs font-medium transition-all text-slate-300 hover:text-white cursor-pointer';
+                document.getElementById('status-badge').textContent = `Modo: Recorrido interior · ${RING_COLORS[state.activeRing].name}`;
+                rebuildStructure();
+            });
+
+            document.getElementById('btn-reset').addEventListener('click', () => {
+                Object.assign(state, DEFAULT_STATE);
+                document.getElementById('slider-wave').value = state.waveAmp;
+                document.getElementById('val-wave').textContent = `${state.waveAmp.toFixed(1)} m`;
+                document.getElementById('slider-pringles').value = state.pringlesAmp;
+                document.getElementById('val-pringles').textContent = `${state.pringlesAmp.toFixed(1)} m`;
+                document.getElementById('slider-diag').value = state.diagonalOffset;
+                document.getElementById('val-diag').textContent = `${state.diagonalOffset} m`;
+                document.getElementById('slider-layer').value = state.layerHeight;
+                document.getElementById('val-layer').textContent = `${state.layerHeight.toFixed(1)} m`;
+                document.getElementById('slider-twist').value = state.twistDeg;
+                document.getElementById('val-twist').textContent = `${state.twistDeg}°`;
+                document.getElementById('slider-diam').value = state.tubeDiameter;
+                document.getElementById('val-diam').textContent = `${state.tubeDiameter.toFixed(1)} m`;
+                document.getElementById('slider-opacity').value = state.opacity;
+                document.getElementById('val-opacity').textContent = `${Math.round(state.opacity * 100)}%`;
+                document.getElementById('toggle-wireframe').checked = state.wireframe;
+                document.getElementById('toggle-nodes').checked = state.showNodes;
+                rebuildStructure();
+            });
+
+            document.getElementById('toggle-panel-btn').addEventListener('click', () => {
+                state.panelOpen = !state.panelOpen;
+                const panel = document.getElementById('control-panel');
+                const txt = document.getElementById('toggle-text');
+                if (state.panelOpen) {
+                    panel.classList.remove('opacity-0', 'translate-x-4', 'pointer-events-none');
+                    txt.textContent = 'Ocultar panel';
+                } else {
+                    panel.classList.add('opacity-0', 'translate-x-4', 'pointer-events-none');
+                    txt.textContent = 'Controles';
+                }
+            });
+        }
+
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        let lastTime = performance.now();
+
+        function animate(now = performance.now()) {
+            requestAnimationFrame(animate);
+            const dt = Math.min((now - lastTime) / 1000, 0.05);
+            lastTime = now;
+
+            // Pulso sutil en los anillos luminosos de cada nodo
+            const pulse = 1 + 0.04 * Math.sin(now * 0.003);
+            for (let i = 0; i < glowRings.length; i++) {
+                glowRings[i].scale.set(pulse, pulse, 1);
+            }
+
+            if (state.viewMode === 'interior' && ringCurves[state.activeRing]) {
+                const curve = ringCurves[state.activeRing];
+                state.progress = (state.progress + dt * 0.038 * state.speed) % 1;
+                const lookT = (state.progress + 0.025) % 1;
+
+                const pos = curve.getPointAt(state.progress);
+                const look = curve.getPointAt(lookT);
+
+                camera.position.copy(pos);
+                camera.lookAt(look);
+                interiorLight.position.copy(pos);
+            } else {
+                controls.update();
+            }
+
+            renderer.render(scene, camera);
+        }
+
+        window.onload = function () {
+            init();
+        };
+    </script>
+</body>
+</html>
+```
