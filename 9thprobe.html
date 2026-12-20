@@ -1,0 +1,438 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Exotoro9 — Cercha Transversal (CAD 2D/3D + STL)</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+  <style>
+    :root {
+      --bg: #0b1120;
+      --panel: #111827;
+      --border: #1f2937;
+      --text: #e5e7eb;
+      --muted: #9ca3af;
+      --cyan: #22d3ee;
+      --emerald: #34d399;
+      --amber: #facc15;
+      --rose: #fb7185;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      display: flex;
+      height: 100vh;
+      overflow: hidden;
+    }
+    aside {
+      width: 320px;
+      background: var(--panel);
+      border-right: 1px solid var(--border);
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      overflow-y: auto;
+    }
+    h1 { font-size: 1.15rem; font-weight: 700; color: #fff; }
+    .subtitle { font-size: 0.78rem; color: var(--muted); line-height: 1.35; }
+    .control { display: flex; flex-direction: column; gap: 5px; }
+    .control label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.82rem;
+      color: #d1d5db;
+    }
+    input[type="range"] { width: 100%; accent-color: var(--cyan); }
+    .card {
+      background: #0f172a;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 11px;
+      font-size: 0.78rem;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .row { display: flex; justify-content: space-between; }
+    .row span:last-child { font-weight: 600; color: #fff; }
+    .btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    button {
+      background: #1e293b;
+      color: #fff;
+      border: 1px solid #334155;
+      border-radius: 8px;
+      padding: 9px 10px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+    button:hover { background: #334155; }
+    button.primary { background: #0284c7; border-color: #0369a1; }
+    button.primary:hover { background: #0369a1; }
+    button.active { background: #0f766e; border-color: #14b8a6; }
+    main {
+      flex: 1;
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    #view2d, #view3d {
+      width: 100%;
+      height: 100%;
+    }
+    #view3d { display: none; }
+    svg { width: 100%; height: 100%; background: #070d19; }
+    .modal-bg {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.7);
+      display: none; align-items: center; justify-content: center; z-index: 50;
+    }
+    .modal {
+      background: var(--panel); border: 1px solid #334155; border-radius: 12px;
+      width: min(560px, 92vw); padding: 20px; display: flex; flex-direction: column; gap: 12px;
+    }
+    pre {
+      background: #070d19; border: 1px solid var(--border); border-radius: 8px;
+      padding: 12px; font-size: 0.78rem; white-space: pre-wrap; color: #e2e8f0;
+      max-height: 360px; overflow-y: auto;
+    }
+  </style>
+</head>
+<body>
+  <aside>
+    <div>
+      <h1>Exotoro9 — Cercha Transversal</h1>
+      <p class="subtitle">
+        Azul + Verde + Amarillo transversal (curva inf. Azul ↔ curva sup. Verde) + 2 tangentes exteriores. Sin duplicidades.
+      </p>
+    </div>
+
+    <div class="btns">
+      <button id="btn2d" class="active" onclick="setView('2d')">Plano 2D (SVG)</button>
+      <button id="btn3d" onclick="setView('3d')">Vista 3D</button>
+    </div>
+
+    <div class="control">
+      <label>Largo recta (L) <span id="valL">70 m</span></label>
+      <input type="range" id="inL" min="50" max="100" step="1" value="70" />
+    </div>
+    <div class="control">
+      <label>Ancho anillo (W = 2R) <span id="valW">50 m</span></label>
+      <input type="range" id="inW" min="25" max="75" step="1" value="50" />
+    </div>
+    <div class="control">
+      <label>Diámetro tubo / vial (D) <span id="valD">8.0 m</span></label>
+      <input type="range" id="inD" min="4" max="16" step="0.5" value="8" />
+    </div>
+
+    <div class="card">
+      <div class="row"><span>Desfase óptimo ΔX = W</span><span id="mDX">-</span></div>
+      <div class="row"><span>Desfase óptimo ΔY = L/2</span><span id="mDY">-</span></div>
+      <div class="row"><span>Cercha amarilla (recta)</span><span id="mLam">-</span></div>
+      <div class="row"><span>Ángulo cercha (θ)</span><span id="mTheta">-</span></div>
+      <div class="row"><span>Tangente exterior (c/u)</span><span id="mTan">-</span></div>
+      <hr style="border:none;border-top:1px solid #1f2937;" />
+      <div class="row"><span>Recorrido exterior (eje)</span><span id="mExt">-</span></div>
+      <div class="row"><span>Recorrido real (sin dup.)</span><span id="mTotal">-</span></div>
+    </div>
+
+    <button class="primary" onclick="openMemoria()">Ver Memoria Técnica</button>
+    <div class="btns">
+      <button onclick="exportSVG()">Exportar SVG</button>
+      <button onclick="exportSTL()">Exportar STL</button>
+    </div>
+  </aside>
+
+  <main>
+    <div id="view2d"><svg id="svgCanvas" viewBox="-120 -120 240 240"></svg></div>
+    <div id="view3d"></div>
+  </main>
+
+  <div class="modal-bg" id="modalBg">
+    <div class="modal">
+      <h3>Memoria Técnica — Exotoro9 (Cercha Transversal)</h3>
+      <pre id="memoriaText"></pre>
+      <div class="btns">
+        <button onclick="copyMemoria()">Copiar texto</button>
+        <button onclick="downloadMemoria()">Descargar .txt</button>
+      </div>
+      <button onclick="closeMemoria()">Cerrar</button>
+    </div>
+  </div>
+
+  <script>
+    let currentView = '2d';
+    let scene, camera, renderer, controls, tubeGroup;
+
+    function getParams() {
+      const L = parseFloat(document.getElementById('inL').value);
+      const W = parseFloat(document.getElementById('inW').value);
+      const D = parseFloat(document.getElementById('inD').value);
+      const R = W / 2;
+      const dX = W;         // Constante óptima horizontal: eje central compartido
+      const dY = L / 2;     // Constante óptima vertical
+
+      // Centros de los dos óvalos (Azul arriba-izquierda, Verde abajo-derecha)
+      const blue = { x: -dX / 2, y: -dY / 2 };
+      const green = { x: dX / 2, y: dY / 2 };
+
+      // Centros de los arcos que conecta la cercha amarilla:
+      // Curva inferior del Azul ↔ Curva superior del Verde
+      const bBot = { x: blue.x, y: blue.y + L / 2 };
+      const gTop = { x: green.x, y: green.y - L / 2 };
+      const vecX = gTop.x - bBot.x;
+      const vecY = gTop.y - bBot.y;
+      const lAm = Math.hypot(vecX, vecY);
+      const thetaAm = Math.atan2(vecY, vecX);
+
+      // Tangentes exteriores entre arco sup. Azul ↔ sup. Verde (e inf. Azul ↔ inf. Verde)
+      const tanLen = Math.hypot(dX, dY);
+
+      // Recorridos exactos sin duplicar ejes ni arcos compartidos
+      const periArc = Math.PI * R;
+      const extAxis = 2 * L + 2 * periArc + 2 * tanLen;
+      const totalUnique =
+        2 * L +            // 2 rectas verticales exteriores
+        L +                // 1 eje central compartido (ΔX = W)
+        4 * periArc +      // 4 semicírculos (los del amarillo coinciden con bBot y gTop)
+        2 * tanLen +       // 2 tangentes exteriores
+        2 * lAm;           // 2 rectas de la cercha transversal amarilla
+
+      return { L, W, R, D, dX, dY, blue, green, bBot, gTop, lAm, thetaAm, tanLen, extAxis, totalUnique };
+    }
+
+    function update() {
+      const p = getParams();
+      document.getElementById('valL').textContent = `${p.L} m`;
+      document.getElementById('valW').textContent = `${p.W} m`;
+      document.getElementById('valD').textContent = `${p.D.toFixed(1)} m`;
+
+      document.getElementById('mDX').textContent = `${p.dX.toFixed(1)} m`;
+      document.getElementById('mDY').textContent = `${p.dY.toFixed(1)} m`;
+      document.getElementById('mLam').textContent = `${p.lAm.toFixed(2)} m`;
+      document.getElementById('mTheta').textContent = `${(p.thetaAm * 180 / Math.PI).toFixed(1)}°`;
+      document.getElementById('mTan').textContent = `${p.tanLen.toFixed(2)} m`;
+      document.getElementById('mExt').textContent = `${p.extAxis.toFixed(2)} m`;
+      document.getElementById('mTotal').textContent = `${p.totalUnique.toFixed(2)} m`;
+
+      render2D(p);
+      if (scene) render3D(p);
+    }
+
+    function stadiumPoints(cx, cy, L, R, angle = 0, segs = 40) {
+      const pts = [];
+      const cos = Math.cos(angle), sin = Math.sin(angle);
+      const rot = (x, y) => ({ x: cx + x * cos - y * sin, y: cy + x * sin + y * cos });
+      // Arco superior (o extremo +)
+      for (let i = 0; i <= segs; i++) {
+        const a = Math.PI + (Math.PI * i) / segs;
+        pts.push(rot(Math.cos(a) * R, -L / 2 + Math.sin(a) * R));
+      }
+      // Arco inferior (o extremo -)
+      for (let i = 0; i <= segs; i++) {
+        const a = (Math.PI * i) / segs;
+        pts.push(rot(Math.cos(a) * R, L / 2 + Math.sin(a) * R));
+      }
+      return pts;
+    }
+
+    function ptsToPath(pts, closed = true) {
+      return pts.map((pt, i) => `${i === 0 ? 'M' : 'L'} ${pt.x.toFixed(2)} ${pt.y.toFixed(2)}`).join(' ') + (closed ? ' Z' : '');
+    }
+
+    function render2D(p) {
+      const svg = document.getElementById('svgCanvas');
+      const pad = p.L * 0.8 + p.W * 0.9;
+      svg.setAttribute('viewBox', `${-pad} ${-pad} ${pad * 2} ${pad * 2}`);
+
+      const bluePts = stadiumPoints(p.blue.x, p.blue.y, p.L, p.R, 0);
+      const greenPts = stadiumPoints(p.green.x, p.green.y, p.L, p.R, 0);
+
+      // Cercha transversal amarilla conectando bBot y gTop
+      const amCx = (p.bBot.x + p.gTop.x) / 2;
+      const amCy = (p.bBot.y + p.gTop.y) / 2;
+      const yellowPts = stadiumPoints(amCx, amCy, p.lAm, p.R, p.thetaAm - Math.PI / 2);
+
+      // Tangentes exteriores (paralelas al vector azul→verde)
+      const alpha = Math.atan2(p.green.y - p.blue.y, p.green.x - p.blue.x);
+      const nx = Math.sin(alpha) * p.R;
+      const ny = -Math.cos(alpha) * p.R;
+      const t1 = [
+        { x: p.blue.x + nx, y: p.blue.y - p.L / 2 + ny },
+        { x: p.green.x + nx, y: p.green.y - p.L / 2 + ny }
+      ];
+      const t2 = [
+        { x: p.blue.x - nx, y: p.blue.y + p.L / 2 - ny },
+        { x: p.green.x - nx, y: p.green.y + p.L / 2 - ny }
+      ];
+
+      svg.innerHTML = `
+        <g stroke="#1e293b" stroke-width="0.4">
+          <line x1="${-pad}" y1="0" x2="${pad}" y2="0" />
+          <line x1="0" y1="${-pad}" x2="0" y2="${pad}" />
+        </g>
+        <g fill="none" stroke-linecap="round" stroke-linejoin="round" opacity="0.88">
+          <path d="${ptsToPath(bluePts)}" stroke="#22d3ee" stroke-width="${p.D}" />
+          <path d="${ptsToPath(greenPts)}" stroke="#34d399" stroke-width="${p.D}" />
+          <path d="${ptsToPath(yellowPts)}" stroke="#facc15" stroke-width="${p.D}" />
+          <path d="${ptsToPath(t1, false)}" stroke="#fb7185" stroke-width="${p.D}" />
+          <path d="${ptsToPath(t2, false)}" stroke="#fb7185" stroke-width="${p.D}" />
+        </g>
+        <g fill="none" stroke="#ffffff" stroke-width="0.5" stroke-dasharray="2 2" opacity="0.65">
+          <path d="${ptsToPath(bluePts)}" />
+          <path d="${ptsToPath(greenPts)}" />
+          <path d="${ptsToPath(yellowPts)}" />
+          <path d="${ptsToPath(t1, false)}" />
+          <path d="${ptsToPath(t2, false)}" />
+        </g>
+      `;
+    }
+
+    function init3D() {
+      const container = document.getElementById('view3d');
+      scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x070d19);
+      camera = new THREE.PerspectiveCamera(45, container.clientWidth / container.clientHeight, 1, 1000);
+      camera.position.set(0, 140, 140);
+      renderer = new THREE.WebGLRenderer({ antialias: true });
+      renderer.setSize(container.clientWidth, container.clientHeight);
+      container.appendChild(renderer.domElement);
+
+      controls = new THREE.OrbitControls(camera, renderer.domElement);
+      controls.enableDamping = true;
+
+      scene.add(new THREE.AmbientLight(0xffffff, 0.7));
+      const dir = new THREE.DirectionalLight(0xffffff, 0.8);
+      dir.position.set(60, 120, 80);
+      scene.add(dir);
+
+      const grid = new THREE.GridHelper(300, 30, 0x334155, 0x1e293b);
+      scene.add(grid);
+
+      tubeGroup = new THREE.Group();
+      scene.add(tubeGroup);
+
+      const animate = () => {
+        requestAnimationFrame(animate);
+        controls.update();
+        renderer.render(scene, camera);
+      };
+      animate();
+      update();
+    }
+
+    function addTube(pts, radius, color, closed = true) {
+      const vecs = pts.map(pt => new THREE.Vector3(pt.x, 0, pt.y));
+      const curve = new THREE.CatmullRomCurve3(vecs, closed);
+      const geo = new THREE.TubeGeometry(curve, closed ? 96 : 24, radius, 16, closed);
+      const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.35, metalness: 0.15 });
+      tubeGroup.add(new THREE.Mesh(geo, mat));
+    }
+
+    function render3D(p) {
+      while (tubeGroup.children.length) tubeGroup.remove(tubeGroup.children[0]);
+      const r = p.D / 2;
+
+      addTube(stadiumPoints(p.blue.x, p.blue.y, p.L, p.R, 0), r, 0x22d3ee, true);
+      addTube(stadiumPoints(p.green.x, p.green.y, p.L, p.R, 0), r, 0x34d399, true);
+
+      const amCx = (p.bBot.x + p.gTop.x) / 2;
+      const amCy = (p.bBot.y + p.gTop.y) / 2;
+      addTube(stadiumPoints(amCx, amCy, p.lAm, p.R, p.thetaAm - Math.PI / 2), r, 0xfacc15, true);
+
+      const alpha = Math.atan2(p.green.y - p.blue.y, p.green.x - p.blue.x);
+      const nx = Math.sin(alpha) * p.R;
+      const ny = -Math.cos(alpha) * p.R;
+      addTube([{ x: p.blue.x + nx, y: p.blue.y - p.L / 2 + ny }, { x: p.green.x + nx, y: p.green.y - p.L / 2 + ny }], r, 0xfb7185, false);
+      addTube([{ x: p.blue.x - nx, y: p.blue.y + p.L / 2 - ny }, { x: p.green.x - nx, y: p.green.y + p.L / 2 - ny }], r, 0xfb7185, false);
+    }
+
+    function setView(v) {
+      currentView = v;
+      document.getElementById('view2d').style.display = v === '2d' ? 'block' : 'none';
+      document.getElementById('view3d').style.display = v === '3d' ? 'block' : 'none';
+      document.getElementById('btn2d').classList.toggle('active', v === '2d');
+      document.getElementById('btn3d').classList.toggle('active', v === '3d');
+      if (v === '3d' && !scene) init3D();
+    }
+
+    function buildMemoria() {
+      const p = getParams();
+      return [
+        'MEMORIA TÉCNICA — EXOTORO9 (CERCHA TRANSVERSAL)',
+        '================================================',
+        `Largo de recta base (L): ${p.L.toFixed(2)} m`,
+        `Ancho de anillo (W = 2R): ${p.W.toFixed(2)} m (Radio R = ${p.R.toFixed(2)} m)`,
+        `Diámetro de tubo / vial (D): ${p.D.toFixed(2)} m`,
+        `Desfase óptimo: ΔX = ${p.dX.toFixed(2)} m | ΔY = ${p.dY.toFixed(2)} m`,
+        '',
+        'GEOMETRÍA DE LA CERCHA Y TANGENTES:',
+        `- Cercha transversal amarilla (curva inf. Azul ↔ curva sup. Verde): ${p.lAm.toFixed(2)} m por recta (θ = ${(p.thetaAm * 180 / Math.PI).toFixed(2)}°)`,
+        `- Tangentes exteriores (paralelas al eje Azul→Verde): ${p.tanLen.toFixed(2)} m cada una`,
+        '',
+        'RECORRIDOS (SIN DUPLICIDADES):',
+        `- Recorrido exterior (eje): ${p.extAxis.toFixed(2)} m`,
+        `- Recorrido físico total único: ${p.totalUnique.toFixed(2)} m`
+      ].join('\n');
+    }
+
+    function openMemoria() {
+      document.getElementById('memoriaText').textContent = buildMemoria();
+      document.getElementById('modalBg').style.display = 'flex';
+    }
+    function closeMemoria() { document.getElementById('modalBg').style.display = 'none'; }
+    function copyMemoria() { navigator.clipboard.writeText(buildMemoria()); }
+    function downloadMemoria() {
+      const blob = new Blob([buildMemoria()], { type: 'text/plain;charset=utf-8' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'exotoro9_memoria_cercha.txt';
+      a.click();
+    }
+
+    function exportSVG() {
+      const svg = document.getElementById('svgCanvas').outerHTML;
+      const blob = new Blob([svg], { type: 'image/svg+xml;charset=utf-8' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'exotoro9_cercha.svg';
+      a.click();
+    }
+
+    function exportSTL() {
+      if (!scene) init3D();
+      let stl = 'solid exotoro9_cercha\n';
+      tubeGroup.traverse(obj => {
+        if (!obj.isMesh) return;
+        const pos = obj.geometry.attributes.position;
+        const idx = obj.geometry.index;
+        const vA = new THREE.Vector3(), vB = new THREE.Vector3(), vC = new THREE.Vector3();
+        const count = idx ? idx.count : pos.count;
+        for (let i = 0; i < count; i += 3) {
+          const a = idx ? idx.getX(i) : i;
+          const b = idx ? idx.getX(i + 1) : i + 1;
+          const c = idx ? idx.getX(i + 2) : i + 2;
+          vA.fromBufferAttribute(pos, a);
+          vB.fromBufferAttribute(pos, b);
+          vC.fromBufferAttribute(pos, c);
+          stl += `facet normal 0 0 0\nouter loop\nvertex ${vA.x} ${vA.y} ${vA.z}\nvertex ${vB.x} ${vB.y} ${vB.z}\nvertex ${vC.x} ${vC.y} ${vC.z}\nendloop\nendfacet\n`;
+        }
+      });
+      stl += 'endsolid exotoro9_cercha\n';
+      const blob = new Blob([stl], { type: 'text/plain' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'exotoro9_cercha.stl';
+      a.click();
+    }
+
+    ['inL', 'inW', 'inD'].forEach(id => document.getElementById(id).addEventListener('input', update));
+    update();
+  </script>
+</body>
+</html>
