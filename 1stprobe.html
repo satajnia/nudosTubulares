@@ -1,0 +1,684 @@
+```html
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Módulo 1 — Simulación 3D (6 Anillos de 500 m)</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Three.js r128 -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <!-- OrbitControls -->
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <!-- Google Font: Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            margin: 0;
+            overflow: hidden;
+            background-color: #070b14;
+            color: #e2e8f0;
+            user-select: none;
+        }
+        canvas {
+            display: block;
+            width: 100vw;
+            height: 100vh;
+            outline: none;
+        }
+        input[type="range"] {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 100%;
+            height: 5px;
+            border-radius: 999px;
+            background: rgba(148, 163, 184, 0.25);
+            outline: none;
+        }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 15px;
+            height: 15px;
+            border-radius: 50%;
+            background: #38bdf8;
+            cursor: pointer;
+            box-shadow: 0 0 10px rgba(56, 189, 248, 0.7);
+            transition: transform 0.15s ease;
+        }
+        input[type="range"]::-webkit-slider-thumb:hover {
+            transform: scale(1.15);
+        }
+        .panel-scroll::-webkit-scrollbar {
+            width: 4px;
+        }
+        .panel-scroll::-webkit-scrollbar-thumb {
+            background: rgba(148, 163, 184, 0.3);
+            border-radius: 4px;
+        }
+    </style>
+</head>
+<body class="relative w-screen h-screen overflow-hidden bg-slate-950">
+
+    <!-- Contenedor WebGL -->
+    <div id="canvas-container" class="absolute inset-0 w-full h-full"></div>
+
+    <!-- Cabecera superior izquierda -->
+    <div class="absolute top-4 left-4 z-20 pointer-events-none flex flex-col gap-1.5">
+        <div class="inline-flex items-center gap-2.5 bg-slate-900/80 backdrop-blur-md border border-slate-700/60 px-4 py-2 rounded-2xl shadow-xl">
+            <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse shadow-[0_0_8px_#34d399]"></span>
+            <div>
+                <h1 class="text-sm sm:text-base font-semibold tracking-tight text-white leading-none">Módulo 1 · Rosetón Tubular 3D</h1>
+                <p class="text-[10px] text-slate-400 mt-0.5">6 anillos tipo pista de atletismo · Ø 8 m · 3.000 m totales</p>
+            </div>
+        </div>
+        <div id="status-badge" class="inline-flex w-fit items-center bg-slate-900/65 backdrop-blur-md border border-slate-700/40 px-3 py-1 rounded-xl text-[11px] text-sky-300 font-medium">
+            Modo: Órbita 3D Libre · Apilado por capas (8.5 m)
+        </div>
+    </div>
+
+    <!-- Botón para colapsar/expandir el panel -->
+    <button id="toggle-panel-btn" class="absolute top-4 right-4 z-30 flex items-center gap-2 bg-slate-900/85 hover:bg-slate-800/95 backdrop-blur-md border border-slate-700/70 text-slate-100 px-3.5 py-2 rounded-xl shadow-lg transition-all text-xs font-medium cursor-pointer">
+        <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 text-sky-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" />
+        </svg>
+        <span id="toggle-text">Ocultar panel</span>
+    </button>
+
+    <!-- Panel lateral desplegable -->
+    <aside id="control-panel" class="absolute top-16 right-4 z-20 w-[calc(100vw-2rem)] max-w-[330px] max-h-[calc(100vh-5.5rem)] overflow-y-auto panel-scroll bg-slate-900/85 backdrop-blur-xl border border-slate-700/60 rounded-2xl p-4 shadow-2xl transition-all duration-300">
+
+        <!-- Datos geométricos exactos -->
+        <div class="mb-4 p-3 rounded-xl bg-slate-950/60 border border-slate-800 grid grid-cols-2 gap-2 text-[11px]">
+            <div>
+                <div class="text-slate-400">Perímetro total</div>
+                <div class="text-white font-semibold font-mono">6 × 500 m = 3.000 m</div>
+            </div>
+            <div>
+                <div class="text-slate-400">Diámetro del tubo</div>
+                <div class="text-sky-300 font-semibold font-mono">8,0 m (r = 4,0 m)</div>
+            </div>
+            <div>
+                <div class="text-slate-400">Rectas paralelas</div>
+                <div class="text-slate-200 font-mono">2 × 130,0 m</div>
+            </div>
+            <div>
+                <div class="text-slate-400">Radio de curva</div>
+                <div class="text-slate-200 font-mono">38,20 m (2πr ≈ 240 m)</div>
+            </div>
+        </div>
+
+        <!-- Modo de Exploración -->
+        <div class="mb-4">
+            <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1.5">Modo de Exploración</label>
+            <div class="grid grid-cols-2 gap-1.5 bg-slate-950/60 p-1 rounded-xl border border-slate-800">
+                <button id="mode-orbit" class="py-1.5 px-2 rounded-lg text-xs font-medium transition-all bg-sky-500 text-white shadow cursor-pointer">
+                    Órbita 3D
+                </button>
+                <button id="mode-interior" class="py-1.5 px-2 rounded-lg text-xs font-medium transition-all text-slate-300 hover:text-white cursor-pointer">
+                    Vista interior
+                </button>
+            </div>
+        </div>
+
+        <!-- Controles de Vista Interior (solo visibles cuando está activo o siempre accesibles) -->
+        <div id="interior-controls" class="mb-4 p-3 rounded-xl bg-slate-800/50 border border-slate-700/50 space-y-2.5 hidden">
+            <div class="flex items-center justify-between">
+                <label for="ring-select" class="text-[11px] font-semibold uppercase tracking-wider text-emerald-400">Anillo a recorrer</label>
+            </div>
+            <select id="ring-select" class="w-full bg-slate-900 border border-slate-600/70 text-slate-100 text-xs rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-emerald-500/70 cursor-pointer">
+                <option value="0">Anillo 1 — Capa 0 (Base)</option>
+                <option value="1">Anillo 2 — Capa 0 (Base)</option>
+                <option value="2">Anillo 3 — Capa 1 (Intermedia)</option>
+                <option value="3">Anillo 4 — Capa 1 (Intermedia)</option>
+                <option value="4">Anillo 5 — Capa 2 (Superior)</option>
+                <option value="5">Anillo 6 — Capa 2 (Superior)</option>
+            </select>
+            <div>
+                <div class="flex justify-between text-xs mb-1">
+                    <span class="text-slate-300">Velocidad de paseo</span>
+                    <span id="val-speed" class="font-mono text-emerald-300">1.0x</span>
+                </div>
+                <input id="slider-speed" type="range" min="0" max="4" step="0.1" value="1.0">
+            </div>
+        </div>
+
+        <!-- Separación vertical / Explosión -->
+        <div class="mb-4 p-3 rounded-xl bg-slate-800/50 border border-slate-700/50 space-y-3">
+            <div class="flex justify-between items-center">
+                <span class="text-[11px] font-semibold uppercase tracking-wider text-sky-400">Separación vertical (Capas)</span>
+                <span id="val-sep" class="text-xs font-mono bg-slate-900 px-2 py-0.5 rounded text-sky-300">8.5 m</span>
+            </div>
+            <input id="slider-sep" type="range" min="0" max="25" step="0.5" value="8.5">
+            <div class="grid grid-cols-2 gap-1.5">
+                <button id="btn-flat" class="py-1.5 px-2 rounded-lg text-[11px] font-medium bg-slate-700/80 hover:bg-slate-600 text-slate-100 border border-slate-600/60 transition cursor-pointer">
+                    Apoyado en plano (0 m)
+                </button>
+                <button id="btn-stacked" class="py-1.5 px-2 rounded-lg text-[11px] font-medium bg-sky-600/90 hover:bg-sky-500 text-white border border-sky-400/50 transition cursor-pointer">
+                    Apilado (8.5 m)
+                </button>
+            </div>
+        </div>
+
+        <!-- Esquema de color -->
+        <div class="mb-4">
+            <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1.5">Coloración</label>
+            <div class="grid grid-cols-2 gap-1.5 bg-slate-950/60 p-1 rounded-xl border border-slate-800">
+                <button id="color-by-layer" class="py-1.5 px-2 rounded-lg text-xs font-medium transition-all bg-slate-700 text-white shadow cursor-pointer">
+                    Por capa (3)
+                </button>
+                <button id="color-by-ring" class="py-1.5 px-2 rounded-lg text-xs font-medium transition-all text-slate-300 hover:text-white cursor-pointer">
+                    Por anillo (6)
+                </button>
+            </div>
+            <!-- Leyenda de capas -->
+            <div id="layer-legend" class="mt-2 flex items-center justify-between text-[10px] text-slate-300 px-1">
+                <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-amber-400"></span>C0 Base</span>
+                <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-sky-400"></span>C1 Intermedia</span>
+                <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-violet-400"></span>C2 Superior</span>
+            </div>
+        </div>
+
+        <!-- Opacidad de los tubos -->
+        <div class="mb-4">
+            <div class="flex justify-between text-xs mb-1">
+                <span class="text-slate-300 font-medium">Opacidad de los tubos</span>
+                <span id="val-opacity" class="font-mono text-sky-300">85%</span>
+            </div>
+            <input id="slider-opacity" type="range" min="0.15" max="1" step="0.05" value="0.85">
+        </div>
+
+        <!-- Opciones de malla y marcadores -->
+        <div class="space-y-2.5 pt-2 border-t border-slate-700/60">
+            <label class="flex items-center justify-between cursor-pointer">
+                <span class="text-xs text-slate-300">Modo malla (Wireframe)</span>
+                <input id="toggle-wireframe" type="checkbox" class="sr-only peer">
+                <div class="w-9 h-5 bg-slate-700 rounded-full peer peer-checked:bg-sky-500 relative transition-colors after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-4"></div>
+            </label>
+            <label class="flex items-center justify-between cursor-pointer">
+                <span class="text-xs text-slate-300">Resaltar zonas de cruce</span>
+                <input id="toggle-intersections" type="checkbox" checked class="sr-only peer">
+                <div class="w-9 h-5 bg-slate-700 rounded-full peer peer-checked:bg-emerald-500 relative transition-colors after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-4"></div>
+            </label>
+        </div>
+
+        <p class="mt-3 pt-3 border-t border-slate-700/60 text-[10px] text-slate-400 leading-relaxed">
+            Cuadrícula del suelo a escala real: cuadros pequeños de <strong>10 m</strong> y divisiones mayores cada <strong>50 m</strong>. Con separación de 8.5 m queda 0.5 m de losa estructural entre tubos de 8 m.
+        </p>
+    </aside>
+
+    <!-- Leyenda inferior discreta -->
+    <div class="absolute bottom-3 left-1/2 -translate-x-1/2 z-10 pointer-events-none hidden sm:flex items-center gap-4 bg-slate-900/70 backdrop-blur-md border border-slate-700/40 px-4 py-1.5 rounded-full text-[11px] text-slate-300">
+        <span>Arrastra para rotar</span>
+        <span class="text-slate-600">•</span>
+        <span>Rueda para zoom</span>
+        <span class="text-slate-600">•</span>
+        <span>Cuadrícula: 10 m / 50 m</span>
+    </div>
+
+    <script>
+        /**
+         * Constantes geométricas exactas del Módulo 1
+         * Perímetro estadio = 2 * L + 2 * PI * R = 500 m
+         */
+        const TRACK_STRAIGHT = 130.0;                                 // metros
+        const TRACK_CURVE_RADIUS = (500.0 - 2 * TRACK_STRAIGHT) / (2 * Math.PI); // ≈ 38.197 m
+        const TUBE_RADIUS = 4.0;                                      // Diámetro = 8.0 m
+
+        // Paletas de color
+        const LAYER_COLORS = [0xfbbf24, 0x38bdf8, 0xa78bfa]; // Base (ámbar), Intermedia (celeste), Superior (violeta)
+        const RING_COLORS = [0xf59e0b, 0xef4444, 0x10b981, 0x06b6d4, 0x6366f1, 0xd946ef];
+
+        // Configuración de los 6 anillos en forma de flor/rosetón solapado
+        const RING_CONFIGS = [
+            { id: 0, layer: 0, angleDeg: 0,   offsetR: 34, label: 'Anillo 1 — Capa 0 (Base)' },
+            { id: 1, layer: 0, angleDeg: 180, offsetR: 34, label: 'Anillo 2 — Capa 0 (Base)' },
+            { id: 2, layer: 1, angleDeg: 60,  offsetR: 34, label: 'Anillo 3 — Capa 1 (Intermedia)' },
+            { id: 3, layer: 1, angleDeg: 240, offsetR: 34, label: 'Anillo 4 — Capa 1 (Intermedia)' },
+            { id: 4, layer: 2, angleDeg: 120, offsetR: 34, label: 'Anillo 5 — Capa 2 (Superior)' },
+            { id: 5, layer: 2, angleDeg: 300, offsetR: 34, label: 'Anillo 6 — Capa 2 (Superior)' }
+        ];
+
+        let scene, camera, renderer, controls;
+        let ringGroups = [];          // Grupos de cada anillo (para mover en Y)
+        let ringMeshes = [];          // Mallas tubulares principales
+        let ringCurvesWorld = [];     // Curvas en coordenadas globales (sin altura Y) para calcular cruces
+        let intersectionGroup;        // Marcadores verticales de las zonas de intersección
+        let interiorLight;            // Luz interior para el modo recorrido
+
+        const state = {
+            separation: 8.5,          // Separación vertical entre capas (m)
+            opacity: 0.85,
+            wireframe: false,
+            colorMode: 'layer',       // 'layer' | 'ring'
+            showIntersections: true,
+            viewMode: 'orbit',        // 'orbit' | 'interior'
+            activeRing: 0,
+            speed: 1.0,
+            progress: 0,
+            panelOpen: true
+        };
+
+        /**
+         * Curva paramétrica de una pista de atletismo (estadio) en el plano XZ
+         * Longitud exacta = 2*straight + 2*pi*radius = 500 m
+         */
+        class StadiumCurve extends THREE.Curve {
+            constructor(straight = 130, radius = 38.197) {
+                super();
+                this.straight = straight;
+                this.radius = radius;
+                this.arcLen = Math.PI * radius;
+                this.totalLen = 2 * straight + 2 * this.arcLen;
+            }
+            getPoint(t, optionalTarget = new THREE.Vector3()) {
+                let d = (t % 1) * this.totalLen;
+                if (d < 0) d += this.totalLen;
+
+                const halfL = this.straight / 2;
+                const R = this.radius;
+
+                // Tramo 1: recta superior (+Z)
+                if (d < this.straight) {
+                    const x = -halfL + d;
+                    return optionalTarget.set(x, 0, R);
+                }
+                d -= this.straight;
+
+                // Tramo 2: semicírculo derecho (+X)
+                if (d < this.arcLen) {
+                    const theta = Math.PI / 2 - (d / this.arcLen) * Math.PI;
+                    const x = halfL + R * Math.cos(theta);
+                    const z = R * Math.sin(theta);
+                    return optionalTarget.set(x, 0, z);
+                }
+                d -= this.arcLen;
+
+                // Tramo 3: recta inferior (-Z)
+                if (d < this.straight) {
+                    const x = halfL - d;
+                    return optionalTarget.set(x, 0, -R);
+                }
+                d -= this.straight;
+
+                // Tramo 4: semicírculo izquierdo (-X)
+                const theta = -Math.PI / 2 - (d / this.arcLen) * Math.PI;
+                const x = -halfL + R * Math.cos(theta);
+                const z = R * Math.sin(theta);
+                return optionalTarget.set(x, 0, z);
+            }
+        }
+
+        function init() {
+            const container = document.getElementById('canvas-container');
+
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x070b14);
+            scene.fog = new THREE.FogExp2(0x070b14, 0.0021);
+
+            camera = new THREE.PerspectiveCamera(52, window.innerWidth / window.innerHeight, 0.2, 1200);
+            camera.position.set(165, 135, 185);
+
+            renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            renderer.toneMapping = THREE.ACESFilmicToneMapping;
+            renderer.toneMappingExposure = 1.1;
+            container.appendChild(renderer.domElement);
+
+            controls = new THREE.OrbitControls(camera, renderer.domElement);
+            controls.enableDamping = true;
+            controls.dampingFactor = 0.06;
+            controls.maxPolarAngle = Math.PI / 2 - 0.01; // Evitar bajar del suelo
+            controls.maxDistance = 550;
+            controls.minDistance = 8;
+            controls.target.set(0, 10, 0);
+
+            // Iluminación arquitectónica
+            const hemi = new THREE.HemisphereLight(0xbae6fd, 0x0f172a, 0.9);
+            scene.add(hemi);
+
+            const sun = new THREE.DirectionalLight(0xffffff, 1.2);
+            sun.position.set(150, 220, 120);
+            scene.add(sun);
+
+            const fill = new THREE.DirectionalLight(0x818cf8, 0.55);
+            fill.position.set(-160, 80, -140);
+            scene.add(fill);
+
+            // Luz interior para recorrer el tubo de 8 m
+            interiorLight = new THREE.PointLight(0xffffff, 1.4, 65);
+            interiorLight.visible = false;
+            scene.add(interiorLight);
+
+            // Suelo cuadriculado a escala real (10 m y 50 m)
+            createScaledGround();
+
+            // Crear los 6 anillos
+            buildRings();
+
+            // Detectar y resaltar cruces/intersecciones en proyección horizontal
+            intersectionGroup = new THREE.Group();
+            scene.add(intersectionGroup);
+            buildIntersectionMarkers();
+
+            // Enlazar interfaz
+            bindUI();
+            window.addEventListener('resize', onWindowResize);
+
+            animate();
+        }
+
+        /**
+         * Suelo con doble cuadrícula: menor cada 10 m, mayor cada 50 m
+         */
+        function createScaledGround() {
+            const size = 400; // 400 m x 400 m
+            const grid10 = new THREE.GridHelper(size, size / 10, 0x1e293b, 0x0f172a);
+            grid10.position.y = 0;
+            scene.add(grid10);
+
+            const grid50 = new THREE.GridHelper(size, size / 50, 0x38bdf8, 0x1e3a5f);
+            grid50.position.y = 0.05;
+            grid50.material.opacity = 0.45;
+            grid50.material.transparent = true;
+            scene.add(grid50);
+
+            // Ejes de referencia sutiles
+            const planeGeo = new THREE.PlaneGeometry(size, size);
+            const planeMat = new THREE.MeshBasicMaterial({ color: 0x090f1d, side: THREE.DoubleSide });
+            const plane = new THREE.Mesh(planeGeo, planeMat);
+            plane.rotation.x = -Math.PI / 2;
+            plane.position.y = -0.1;
+            scene.add(plane);
+        }
+
+        /**
+         * Construye los 6 tubos de 8 m de diámetro (radio 4 m) con eje de estadio de 500 m
+         */
+        function buildRings() {
+            const baseCurve = new StadiumCurve(TRACK_STRAIGHT, TRACK_CURVE_RADIUS);
+            const tubeGeo = new THREE.TubeGeometry(baseCurve, 220, TUBE_RADIUS, 20, true);
+
+            // Anillos de referencia interiores sutiles para dar escala en modo recorrido
+            RING_CONFIGS.forEach((cfg, idx) => {
+                const group = new THREE.Group();
+
+                const color = state.colorMode === 'layer' ? LAYER_COLORS[cfg.layer] : RING_COLORS[idx];
+                const mat = new THREE.MeshStandardMaterial({
+                    color: color,
+                    metalness: 0.25,
+                    roughness: 0.42,
+                    transparent: true,
+                    opacity: state.opacity,
+                    wireframe: state.wireframe,
+                    side: THREE.DoubleSide
+                });
+
+                const mesh = new THREE.Mesh(tubeGeo, mat);
+                group.add(mesh);
+
+                // Posicionamiento en flor/rosetón
+                const angleRad = THREE.MathUtils.degToRad(cfg.angleDeg);
+                group.rotation.y = angleRad;
+                group.position.x = Math.cos(angleRad) * cfg.offsetR;
+                group.position.z = Math.sin(angleRad) * cfg.offsetR;
+                group.position.y = TUBE_RADIUS + cfg.layer * state.separation;
+
+                scene.add(group);
+                ringGroups.push(group);
+                ringMeshes.push(mesh);
+
+                // Precalcular puntos XZ en coordenadas del mundo para detectar cruces
+                const pts = [];
+                const samples = 240;
+                const cosA = Math.cos(angleRad);
+                const sinA = Math.sin(angleRad);
+                for (let i = 0; i < samples; i++) {
+                    const p = baseCurve.getPoint(i / samples);
+                    // Rotación Y de Three.js: x' = x*cos + z*sin, z' = -x*sin + z*cos
+                    const wx = p.x * cosA + p.z * sinA + group.position.x;
+                    const wz = -p.x * sinA + p.z * cosA + group.position.z;
+                    pts.push(new THREE.Vector2(wx, wz));
+                }
+                ringCurvesWorld.push(pts);
+            });
+        }
+
+        /**
+         * Detecta los cruces en planta entre pares de anillos y coloca cilindros verticales luminosos
+         */
+        function buildIntersectionMarkers() {
+            while (intersectionGroup.children.length > 0) {
+                const c = intersectionGroup.children[0];
+                if (c.geometry) c.geometry.dispose();
+                if (c.material) c.material.dispose();
+                intersectionGroup.remove(c);
+            }
+
+            const found = [];
+            const threshold = 3.2; // metros
+
+            for (let i = 0; i < ringCurvesWorld.length; i++) {
+                for (let j = i + 1; j < ringCurvesWorld.length; j++) {
+                    const a = ringCurvesWorld[i];
+                    const b = ringCurvesWorld[j];
+                    for (let ia = 0; ia < a.length; ia += 2) {
+                        for (let ib = 0; ib < b.length; ib += 2) {
+                            const dist = a[ia].distanceTo(b[ib]);
+                            if (dist < threshold) {
+                                const mid = new THREE.Vector2((a[ia].x + b[ib].x) / 2, (a[ia].y + b[ib].y) / 2);
+                                // Evitar duplicados cercanos
+                                if (!found.some(f => f.distanceTo(mid) < 10)) {
+                                    found.push(mid);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            const totalHeight = Math.max(10, state.separation * 2 + TUBE_RADIUS * 2.4);
+            const markerGeo = new THREE.CylinderGeometry(1.1, 1.1, totalHeight, 12);
+            const markerMat = new THREE.MeshBasicMaterial({
+                color: 0x34d399,
+                transparent: true,
+                opacity: 0.42
+            });
+
+            found.forEach(pt => {
+                const pillar = new THREE.Mesh(markerGeo, markerMat);
+                pillar.position.set(pt.x, totalHeight / 2, pt.y);
+                intersectionGroup.add(pillar);
+            });
+
+            intersectionGroup.visible = state.showIntersections;
+        }
+
+        function updateColors() {
+            ringMeshes.forEach((mesh, idx) => {
+                const cfg = RING_CONFIGS[idx];
+                const col = state.colorMode === 'layer' ? LAYER_COLORS[cfg.layer] : RING_COLORS[idx];
+                mesh.material.color.setHex(col);
+            });
+            document.getElementById('layer-legend').style.opacity = state.colorMode === 'layer' ? '1' : '0.35';
+        }
+
+        function updateSeparation(sep) {
+            state.separation = sep;
+            ringGroups.forEach((group, idx) => {
+                group.position.y = TUBE_RADIUS + RING_CONFIGS[idx].layer * sep;
+            });
+            document.getElementById('val-sep').textContent = `${sep.toFixed(1)} m`;
+            buildIntersectionMarkers();
+            updateStatusBadge();
+        }
+
+        function updateStatusBadge() {
+            const badge = document.getElementById('status-badge');
+            const modeTxt = state.viewMode === 'orbit' ? 'Órbita 3D Libre' : `Interior Anillo ${state.activeRing + 1}`;
+            const layerTxt = state.separation === 0 ? 'Apoyado en plano (0 m)' : `Apilado (${state.separation.toFixed(1)} m)`;
+            badge.textContent = `Modo: ${modeTxt} · ${layerTxt}`;
+        }
+
+        function bindUI() {
+            const sliderSep = document.getElementById('slider-sep');
+            const sliderOpacity = document.getElementById('slider-opacity');
+            const sliderSpeed = document.getElementById('slider-speed');
+            const ringSelect = document.getElementById('ring-select');
+            const btnFlat = document.getElementById('btn-flat');
+            const btnStacked = document.getElementById('btn-stacked');
+            const modeOrbit = document.getElementById('mode-orbit');
+            const modeInterior = document.getElementById('mode-interior');
+            const interiorControls = document.getElementById('interior-controls');
+            const colorByLayer = document.getElementById('color-by-layer');
+            const colorByRing = document.getElementById('color-by-ring');
+            const toggleWireframe = document.getElementById('toggle-wireframe');
+            const toggleIntersections = document.getElementById('toggle-intersections');
+            const togglePanelBtn = document.getElementById('toggle-panel-btn');
+            const controlPanel = document.getElementById('control-panel');
+            const toggleText = document.getElementById('toggle-text');
+
+            sliderSep.addEventListener('input', (e) => {
+                updateSeparation(parseFloat(e.target.value));
+            });
+
+            btnFlat.addEventListener('click', () => {
+                sliderSep.value = 0;
+                updateSeparation(0);
+            });
+
+            btnStacked.addEventListener('click', () => {
+                sliderSep.value = 8.5;
+                updateSeparation(8.5);
+            });
+
+            sliderOpacity.addEventListener('input', (e) => {
+                state.opacity = parseFloat(e.target.value);
+                document.getElementById('val-opacity').textContent = `${Math.round(state.opacity * 100)}%`;
+                ringMeshes.forEach(m => {
+                    m.material.opacity = state.opacity;
+                });
+            });
+
+            sliderSpeed.addEventListener('input', (e) => {
+                state.speed = parseFloat(e.target.value);
+                document.getElementById('val-speed').textContent = `${state.speed.toFixed(1)}x`;
+            });
+
+            ringSelect.addEventListener('change', (e) => {
+                state.activeRing = parseInt(e.target.value, 10);
+                updateStatusBadge();
+            });
+
+            modeOrbit.addEventListener('click', () => {
+                state.viewMode = 'orbit';
+                controls.enabled = true;
+                interiorLight.visible = false;
+                interiorControls.classList.add('hidden');
+                modeOrbit.className = 'py-1.5 px-2 rounded-lg text-xs font-medium transition-all bg-sky-500 text-white shadow cursor-pointer';
+                modeInterior.className = 'py-1.5 px-2 rounded-lg text-xs font-medium transition-all text-slate-300 hover:text-white cursor-pointer';
+                camera.position.set(165, 135, 185);
+                controls.target.set(0, state.separation, 0);
+                controls.update();
+                updateStatusBadge();
+            });
+
+            modeInterior.addEventListener('click', () => {
+                state.viewMode = 'interior';
+                controls.enabled = false;
+                interiorLight.visible = true;
+                interiorControls.classList.remove('hidden');
+                modeInterior.className = 'py-1.5 px-2 rounded-lg text-xs font-medium transition-all bg-emerald-500 text-white shadow cursor-pointer';
+                modeOrbit.className = 'py-1.5 px-2 rounded-lg text-xs font-medium transition-all text-slate-300 hover:text-white cursor-pointer';
+                updateStatusBadge();
+            });
+
+            colorByLayer.addEventListener('click', () => {
+                state.colorMode = 'layer';
+                colorByLayer.className = 'py-1.5 px-2 rounded-lg text-xs font-medium transition-all bg-slate-700 text-white shadow cursor-pointer';
+                colorByRing.className = 'py-1.5 px-2 rounded-lg text-xs font-medium transition-all text-slate-300 hover:text-white cursor-pointer';
+                updateColors();
+            });
+
+            colorByRing.addEventListener('click', () => {
+                state.colorMode = 'ring';
+                colorByRing.className = 'py-1.5 px-2 rounded-lg text-xs font-medium transition-all bg-slate-700 text-white shadow cursor-pointer';
+                colorByLayer.className = 'py-1.5 px-2 rounded-lg text-xs font-medium transition-all text-slate-300 hover:text-white cursor-pointer';
+                updateColors();
+            });
+
+            toggleWireframe.addEventListener('change', (e) => {
+                state.wireframe = e.target.checked;
+                ringMeshes.forEach(m => {
+                    m.material.wireframe = state.wireframe;
+                });
+            });
+
+            toggleIntersections.addEventListener('change', (e) => {
+                state.showIntersections = e.target.checked;
+                intersectionGroup.visible = state.showIntersections;
+            });
+
+            togglePanelBtn.addEventListener('click', () => {
+                state.panelOpen = !state.panelOpen;
+                if (state.panelOpen) {
+                    controlPanel.classList.remove('opacity-0', 'translate-x-4', 'pointer-events-none');
+                    toggleText.textContent = 'Ocultar panel';
+                } else {
+                    controlPanel.classList.add('opacity-0', 'translate-x-4', 'pointer-events-none');
+                    toggleText.textContent = 'Controles';
+                }
+            });
+        }
+
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        const baseCurveForWalk = new StadiumCurve(TRACK_STRAIGHT, TRACK_CURVE_RADIUS);
+        let lastTime = performance.now();
+
+        function animate(now = performance.now()) {
+            requestAnimationFrame(animate);
+            const dt = Math.min((now - lastTime) / 1000, 0.05);
+            lastTime = now;
+
+            if (state.viewMode === 'interior') {
+                // Avanzar por el anillo seleccionado (velocidad cómoda en primera persona)
+                state.progress = (state.progress + dt * 0.03 * state.speed) % 1;
+                const lookT = (state.progress + 0.025) % 1;
+
+                const group = ringGroups[state.activeRing];
+                const posLocal = baseCurveForWalk.getPoint(state.progress);
+                const targetLocal = baseCurveForWalk.getPoint(lookT);
+
+                // Transformar de coordenadas locales del anillo a coordenadas globales
+                const posWorld = posLocal.clone().applyMatrix4(group.matrixWorld);
+                const targetWorld = targetLocal.clone().applyMatrix4(group.matrixWorld);
+
+                // Elevar ligeramente la cámara simulando altura de persona sobre suelo interior
+                posWorld.y -= 0.4;
+                targetWorld.y -= 0.4;
+
+                camera.position.copy(posWorld);
+                camera.lookAt(targetWorld);
+                interiorLight.position.copy(posWorld);
+            } else {
+                controls.update();
+            }
+
+            renderer.render(scene, camera);
+        }
+
+        window.onload = function () {
+            init();
+        };
+    </script>
+</body>
+</html>
+```
