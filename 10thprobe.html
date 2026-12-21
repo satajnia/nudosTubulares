@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Exotoro9 — Laboratorio de 3 Pringles (Sombra + 5% + STL)</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+  <style>
+    :root {
+      --bg: #0b1120;
+      --panel: #111827;
+      --border: #1f2937;
+      --text: #e5e7eb;
+      --muted: #9ca3af;
+      --cyan: #22d3ee;
+      --emerald: #34d399;
+      --amber: #facc15;
+      --rose: #fb7185;
+      --ok: #22c55e;
+      --warn: #ef4444;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      display: flex;
+      height: 100vh;
+      overflow: hidden;
+    }
+    aside {
+      width: 340px;
+      background: var(--panel);
+      border-right: 1px solid var(--border);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      overflow-y: auto;
+    }
+    h1 { font-size: 1.05rem; font-weight: 700; color: #fff; }
+    .subtitle { font-size: 0.75rem; color: var(--muted); line-height: 1.35; }
+    .section {
+      background: #0f172a;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .section-title {
+      font-size: 0.76rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .badge {
+      font-size: 0.68rem;
+      padding: 2px 6px;
+      border-radius: 999px;
+      font-weight: 700;
+    }
+    .badge.ok { background: rgba(34, 197, 94, 0.2); color: var(--ok); }
+    .badge.warn { background: rgba(239, 68, 68, 0.2); color: var(--warn); }
+    .control { display: flex; flex-direction: column; gap: 3px; }
+    .control label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.76rem;
+      color: #d1d5db;
+    }
+    input[type="range"] { width: 100%; accent-color: var(--cyan); }
+    select {
+      background: #1e293b;
+      color: #fff;
+      border: 1px solid #334155;
+      border-radius: 6px;
+      padding: 5px 8px;
+      font-size: 0.76rem;
+      width: 100%;
+    }
+    .row { display: flex; gap: 8px; align-items: center; }
+    .row label.chk { display: flex; align-items: center; gap: 6px; font-size: 0.76rem; cursor: pointer; }
+    button {
+      background: #1e293b;
+      color: #fff;
+      border: 1px solid #334155;
+      border-radius: 8px;
+      padding: 9px 10px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:hover { background: #334155; }
+    button.primary { background: #0284c7; border-color: #0369a1; }
+    button.primary:hover { background: #0369a1; }
+    main { flex: 1; position: relative; }
+    #view3d { width: 100%; height: 100%; }
+  </style>
+</head>
+<body>
+  <aside>
+    <div>
+      <h1>Exotoro9 — Lab 3 Pringles</h1>
+      <p class="subtitle">
+        Proyección fija en Cota 0 (sombra). Ajusta cada anillo (Plana / Silla A / Silla B), vigila el límite del <strong>5 %</strong> y exporta a STL para FreeCAD.
+      </p>
+    </div>
+
+    <div class="section">
+      <div class="section-title"><span>Base geométrica (Sombra)</span></div>
+      <div class="control">
+        <label>Largo recta (L) <span id="vL">70 m</span></label>
+        <input type="range" id="L" min="50" max="100" step="1" value="70" />
+      </div>
+      <div class="control">
+        <label>Ancho anillo (W = 2R) <span id="vW">50 m</span></label>
+        <input type="range" id="W" min="25" max="75" step="1" value="50" />
+      </div>
+      <div class="control">
+        <label>Diámetro tubo (D) <span id="vD">8.0 m</span></label>
+        <input type="range" id="D" min="4" max="16" step="0.5" value="8" />
+      </div>
+      <div class="row">
+        <label class="chk"><input type="checkbox" id="showShadow" checked /> Mostrar sombra Cota 0</label>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-title" style="color:var(--cyan);">
+        <span>Anillo Azul</span>
+        <span id="slopeB" class="badge ok">0.0%</span>
+      </div>
+      <select id="modeB">
+        <option value="flat">Plana (Cota 0)</option>
+        <option value="A" selected>Silla de montar A</option>
+        <option value="B">Silla de montar B (inv.)</option>
+      </select>
+      <div class="control">
+        <label>Amplitud (H) <span id="vHB">2.5 m</span></label>
+        <input type="range" id="hB" min="0" max="12" step="0.5" value="2.5" />
+      </div>
+      <div class="control">
+        <label>Cota base (Z₀) <span id="vZB">0.0 m</span></label>
+        <input type="range" id="zB" min="-10" max="15" step="0.5" value="0" />
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-title" style="color:var(--emerald);">
+        <span>Anillo Verde</span>
+        <span id="slopeG" class="badge ok">0.0%</span>
+      </div>
+      <select id="modeG">
+        <option value="flat">Plana (Cota 0)</option>
+        <option value="A">Silla de montar A</option>
+        <option value="B" selected>Silla de montar B (inv.)</option>
+      </select>
+      <div class="control">
+        <label>Amplitud (H) <span id="vHG">2.5 m</span></label>
+        <input type="range" id="hG" min="0" max="12" step="0.5" value="2.5" />
+      </div>
+      <div class="control">
+        <label>Cota base (Z₀) <span id="vZG">0.0 m</span></label>
+        <input type="range" id="zG" min="-10" max="15" step="0.5" value="0" />
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-title" style="color:var(--amber);">
+        <span>Cercha Amarilla</span>
+        <span id="slopeY" class="badge ok">0.0%</span>
+      </div>
+      <select id="modeY">
+        <option value="flat" selected>Plana (Cota 0)</option>
+        <option value="A">Silla de montar A</option>
+        <option value="B">Silla de montar B (inv.)</option>
+      </select>
+      <div class="control">
+        <label>Amplitud (H) <span id="vHY">2.0 m</span></label>
+        <input type="range" id="hY" min="0" max="12" step="0.5" value="2.0" />
+      </div>
+      <div class="control">
+        <label>Cota base (Z₀) <span id="vZY">0.0 m</span></label>
+        <input type="range" id="zY" min="-10" max="15" step="0.5" value="0" />
+      </div>
+    </div>
+
+    <button class="primary" onclick="exportSTL()">Exportar configuración a STL</button>
+    <button onclick="resetCamera()">Centrar vista 3D</button>
+  </aside>
+
+  <main><div id="view3d"></div></main>
+
+  <script>
+    const container = document.getElementById('view3d');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x070d19);
+
+    const camera = new THREE.PerspectiveCamera(45, container.clientWidth / container.clientHeight, 1, 1200);
+    camera.position.set(0, 145, 165);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(container.clientWidth, container.clientHeight);
+    container.appendChild(renderer.domElement);
+
+    const controls = new THREE.OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+
+    scene.add(new THREE.AmbientLight(0xffffff, 0.7));
+    const dirLight = new THREE.DirectionalLight(0xffffff, 0.85);
+    dirLight.position.set(70, 150, 90);
+    scene.add(dirLight);
+
+    const grid = new THREE.GridHelper(320, 32, 0x334155, 0x1e293b);
+    grid.position.y = -0.2;
+    scene.add(grid);
+
+    const solidGroup = new THREE.Group();
+    const shadowGroup = new THREE.Group();
+    scene.add(solidGroup);
+    scene.add(shadowGroup);
+
+    function saddleHeight(lx, lz, halfW, halfL, mode, H, z0) {
+      if (mode === 'flat' || H === 0) return z0;
+      const nx = lx / Math.max(halfW, 1);
+      const nz = lz / Math.max(halfL, 1);
+      const val = H * (nx * nx - nz * nz);
+      return z0 + (mode === 'A' ? val : -val);
+    }
+
+    function buildStadiumPoints3D(cx, cz, L, R, angle, mode, H, z0, segs = 40) {
+      const pts = [];
+      const cos = Math.cos(angle), sin = Math.sin(angle);
+      const halfL = L / 2 + R;
+      const to3D = (lx, lz) => {
+        const y = saddleHeight(lx, lz, R, halfL, mode, H, z0);
+        return new THREE.Vector3(cx + lx * cos - lz * sin, y, cz + lx * sin + lz * cos);
+      };
+      for (let i = 0; i <= segs; i++) {
+        const a = Math.PI + (Math.PI * i) / segs;
+        pts.push(to3D(Math.cos(a) * R, -L / 2 + Math.sin(a) * R));
+      }
+      for (let i = 0; i <= segs; i++) {
+        const a = (Math.PI * i) / segs;
+        pts.push(to3D(Math.cos(a) * R, L / 2 + Math.sin(a) * R));
+      }
+      return pts;
+    }
+
+    function calcMaxSlopePct(pts, closed = true) {
+      let maxSlope = 0;
+      const count = closed ? pts.length : pts.length - 1;
+      for (let i = 0; i < count; i++) {
+        const a = pts[i];
+        const b = pts[(i + 1) % pts.length];
+        const horiz = Math.hypot(b.x - a.x, b.z - a.z);
+        if (horiz > 0.01) {
+          const s = (Math.abs(b.y - a.y) / horiz) * 100;
+          if (s > maxSlope) maxSlope = s;
+        }
+      }
+      return maxSlope;
+    }
+
+    function setBadge(id, pct) {
+      const el = document.getElementById(id);
+      el.textContent = `${pct.toFixed(1)}%`;
+      el.className = `badge ${pct <= 5.0 ? 'ok' : 'warn'}`;
+    }
+
+    function addTube(group, pts, radius, color, closed = true, opacity = 1) {
+      const curve = new THREE.CatmullRomCurve3(pts, closed);
+      const geo = new THREE.TubeGeometry(curve, closed ? 96 : 24, radius, 14, closed);
+      const mat = new THREE.MeshStandardMaterial({
+        color,
+        roughness: 0.35,
+        metalness: 0.15,
+        transparent: opacity < 1,
+        opacity
+      });
+      group.add(new THREE.Mesh(geo, mat));
+    }
+
+    function updateScene() {
+      const L = +document.getElementById('L').value;
+      const W = +document.getElementById('W').value;
+      const D = +document.getElementById('D').value;
+      const R = W / 2;
+      const dX = W;
+      const dY = L / 2;
+      const showShadow = document.getElementById('showShadow').checked;
+
+      const modeB = document.getElementById('modeB').value;
+      const hB = +document.getElementById('hB').value;
+      const zB = +document.getElementById('zB').value;
+
+      const modeG = document.getElementById('modeG').value;
+      const hG = +document.getElementById('hG').value;
+      const zG = +document.getElementById('zG').value;
+
+      const modeY = document.getElementById('modeY').value;
+      const hY = +document.getElementById('hY').value;
+      const zY = +document.getElementById('zY').value;
+
+      document.getElementById('vL').textContent = `${L} m`;
+      document.getElementById('vW').textContent = `${W} m`;
+      document.getElementById('vD').textContent = `${D.toFixed(1)} m`;
+      document.getElementById('vHB').textContent = `${hB.toFixed(1)} m`;
+      document.getElementById('vZB').textContent = `${zB.toFixed(1)} m`;
+      document.getElementById('vHG').textContent = `${hG.toFixed(1)} m`;
+      document.getElementById('vZG').textContent = `${zG.toFixed(1)} m`;
+      document.getElementById('vHY').textContent = `${hY.toFixed(1)} m`;
+      document.getElementById('vZY').textContent = `${zY.toFixed(1)} m`;
+
+      while (solidGroup.children.length) solidGroup.remove(solidGroup.children[0]);
+      while (shadowGroup.children.length) shadowGroup.remove(shadowGroup.children[0]);
+
+      const bCx = -dX / 2, bCz = -dY / 2;
+      const gCx = dX / 2, gCz = dY / 2;
+      const bBot = { x: bCx, z: bCz + L / 2 };
+      const gTop = { x: gCx, z: gCz - L / 2 };
+      const yCx = (bBot.x + gTop.x) / 2;
+      const yCz = (bBot.z + gTop.z) / 2;
+      const lAm = Math.hypot(gTop.x - bBot.x, gTop.z - bBot.z);
+      const thetaAm = Math.atan2(gTop.z - bBot.z, gTop.x - bBot.x) - Math.PI / 2;
+
+      const ptsB = buildStadiumPoints3D(bCx, bCz, L, R, 0, modeB, hB, zB);
+      const ptsG = buildStadiumPoints3D(gCx, gCz, L, R, 0, modeG, hG, zG);
+      const ptsY = buildStadiumPoints3D(yCx, yCz, lAm, R, thetaAm, modeY, hY, zY);
+
+      setBadge('slopeB', calcMaxSlopePct(ptsB, true));
+      setBadge('slopeG', calcMaxSlopePct(ptsG, true));
+      setBadge('slopeY', calcMaxSlopePct(ptsY, true));
+
+      const rTube = D / 2;
+      addTube(solidGroup, ptsB, rTube, 0x22d3ee, true);
+      addTube(solidGroup, ptsG, rTube, 0x34d399, true);
+      addTube(solidGroup, ptsY, rTube, 0xfacc15, true);
+
+      // Tangentes exteriores adaptadas a la altura de los anillos Azul y Verde
+      const alpha = Math.atan2(gCz - bCz, gCx - bCx);
+      const nx = Math.sin(alpha) * R;
+      const nz = -Math.cos(alpha) * R;
+      const yBTop = saddleHeight(nx, -L / 2 + nz, R, L / 2 + R, modeB, hB, zB);
+      const yGTop = saddleHeight(nx, -L / 2 + nz, R, L / 2 + R, modeG, hG, zG);
+      const yBBot = saddleHeight(-nx, L / 2 - nz, R, L / 2 + R, modeB, hB, zB);
+      const yGBot = saddleHeight(-nx, L / 2 - nz, R, L / 2 + R, modeG, hG, zG);
+
+      addTube(solidGroup, [
+        new THREE.Vector3(bCx + nx, yBTop, bCz - L / 2 + nz),
+        new THREE.Vector3(gCx + nx, yGTop, gCz - L / 2 + nz)
+      ], rTube, 0xfb7185, false);
+
+      addTube(solidGroup, [
+        new THREE.Vector3(bCx - nx, yBBot, bCz + L / 2 - nz),
+        new THREE.Vector3(gCx - nx, yGBot, gCz + L / 2 - nz)
+      ], rTube, 0xfb7185, false);
+
+      // Sombra fija en Cota 0
+      if (showShadow) {
+        const sB = buildStadiumPoints3D(bCx, bCz, L, R, 0, 'flat', 0, 0);
+        const sG = buildStadiumPoints3D(gCx, gCz, L, R, 0, 'flat', 0, 0);
+        const sY = buildStadiumPoints3D(yCx, yCz, lAm, R, thetaAm, 'flat', 0, 0);
+        addTube(shadowGroup, sB, rTube * 0.9, 0x334155, true, 0.35);
+        addTube(shadowGroup, sG, rTube * 0.9, 0x334155, true, 0.35);
+        addTube(shadowGroup, sY, rTube * 0.9, 0x334155, true, 0.35);
+      }
+    }
+
+    function resetCamera() {
+      camera.position.set(0, 145, 165);
+      controls.target.set(0, 0, 0);
+      controls.update();
+    }
+
+    function exportSTL() {
+      let stl = 'solid exotoro9_3pringles\n';
+      solidGroup.traverse(obj => {
+        if (!obj.isMesh) return;
+        const pos = obj.geometry.attributes.position;
+        const idx = obj.geometry.index;
+        const vA = new THREE.Vector3(), vB = new THREE.Vector3(), vC = new THREE.Vector3();
+        const count = idx ? idx.count : pos.count;
+        for (let i = 0; i < count; i += 3) {
+          const a = idx ? idx.getX(i) : i;
+          const b = idx ? idx.getX(i + 1) : i + 1;
+          const c = idx ? idx.getX(i + 2) : i + 2;
+          vA.fromBufferAttribute(pos, a);
+          vB.fromBufferAttribute(pos, b);
+          vC.fromBufferAttribute(pos, c);
+          stl += `facet normal 0 0 0\nouter loop\nvertex ${vA.x} ${vA.y} ${vA.z}\nvertex ${vB.x} ${vB.y} ${vB.z}\nvertex ${vC.x} ${vC.y} ${vC.z}\nendloop\nendfacet\n`;
+        }
+      });
+      stl += 'endsolid exotoro9_3pringles\n';
+      const blob = new Blob([stl], { type: 'text/plain' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'exotoro9_3pringles.stl';
+      a.click();
+    }
+
+    document.querySelectorAll('input, select').forEach(el => el.addEventListener('input', updateScene));
+    window.addEventListener('resize', () => {
+      camera.aspect = container.clientWidth / container.clientHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(container.clientWidth, container.clientHeight);
+    });
+
+    updateScene();
+    (function animate() {
+      requestAnimationFrame(animate);
+      controls.update();
+      renderer.render(scene, camera);
+    })();
+  </script>
+</body>
+</html>
