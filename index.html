@@ -1,0 +1,669 @@
+```html
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Nudos Tubulares — 3D Portfolio</title>
+    <!-- Tailwind CSS para overlays limpios y responsivos -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Fuente Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Three.js r128 y OrbitControls vía CDN -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <style>
+        * {
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+        }
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #050a09;
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            color: #e8f5ee;
+        }
+        /* Fondo futurista de hexágonos brillantes detrás del canvas WebGL transparente */
+        #hex-bg {
+            position: fixed;
+            inset: 0;
+            z-index: 0;
+            background:
+                radial-gradient(circle at 50% 42%, rgba(16, 185, 129, 0.14) 0%, rgba(6, 17, 14, 0.92) 55%, #040807 100%);
+            overflow: hidden;
+        }
+        #hex-bg::before {
+            content: "";
+            position: absolute;
+            inset: -40px;
+            opacity: 0.42;
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='97' viewBox='0 0 56 97'%3E%3Cpath d='M28 0L56 16.16V48.5L28 64.66L0 48.5V16.16L28 0ZM28 97L56 80.84V48.5L28 32.34L0 48.5V80.84L28 97Z' fill='none' stroke='%2334d399' stroke-opacity='0.28' stroke-width='1'/%3E%3Cpath d='M28 6L50 18.7V44.1L28 56.8L6 44.1V18.7L28 6Z' fill='%230d211b' fill-opacity='0.28'/%3E%3C/svg%3E");
+            background-size: 56px 97px;
+            background-position: 0 0;
+            mask-image: radial-gradient(circle at 50% 45%, rgba(0, 0, 0, 1) 20%, rgba(0, 0, 0, 0.15) 85%);
+            -webkit-mask-image: radial-gradient(circle at 50% 45%, rgba(0, 0, 0, 1) 20%, rgba(0, 0, 0, 0.15) 85%);
+            animation: hexDrift 26s linear infinite;
+        }
+        @keyframes hexDrift {
+            0% { transform: translate3d(0, 0, 0); }
+            100% { transform: translate3d(56px, 97px, 0); }
+        }
+        #canvas-container {
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+            touch-action: none;
+        }
+        /* Glassmorphism sutil para tarjetas flotantes */
+        .glass-panel {
+            background: rgba(8, 18, 15, 0.78);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+            border: 1px solid rgba(134, 239, 172, 0.24);
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.58), 0 0 26px rgba(52, 211, 153, 0.08);
+        }
+        /* Transición suave para la tarjeta del nudo seleccionado */
+        .node-card {
+            transition: opacity 0.22s ease, transform 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+        .node-card.hidden-card {
+            opacity: 0;
+            transform: translateY(14px) scale(0.96);
+            pointer-events: none;
+        }
+        .node-card.visible-card {
+            opacity: 1;
+            transform: translateY(0) scale(1);
+            pointer-events: auto;
+        }
+        /* Anclaje seguro de la tarjeta en móvil y escritorio */
+        #node-card {
+            position: fixed;
+            left: 12px;
+            right: 12px;
+            bottom: 16px;
+            width: auto;
+            max-width: 360px;
+            margin: 0 auto;
+            z-index: 30;
+        }
+        @media (min-width: 640px) {
+            #node-card {
+                left: auto;
+                right: 24px;
+                bottom: 24px;
+                width: 100%;
+                max-width: 384px;
+                margin: 0;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Fondo Hexagonal Animado -->
+    <div id="hex-bg" aria-hidden="true"></div>
+
+    <!-- Contenedor del Canvas 3D WebGL -->
+    <div id="canvas-container"></div>
+
+    <!-- Cabecera Superior Compacta (adaptada a móvil y escritorio) -->
+    <header class="fixed top-0 left-0 right-0 z-10 pointer-events-none px-3 pt-3 sm:p-6 flex items-start justify-between gap-2">
+        <div class="glass-panel rounded-2xl px-3.5 py-2 sm:px-5 sm:py-3.5 max-w-[68%] sm:max-w-md pointer-events-auto">
+            <div class="flex items-center gap-2">
+                <span class="inline-block w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full bg-emerald-300 shadow-[0_0_10px_#6ee7b7] shrink-0"></span>
+                <h1 class="text-sm sm:text-lg font-semibold tracking-tight text-white truncate">Nudos Tubulares</h1>
+            </div>
+            <p class="hidden sm:block text-xs sm:text-sm text-emerald-100/75 mt-1 leading-relaxed">
+                Arrastra para rotar, haz zoom con la rueda o pellizco, y toca o pasa el cursor sobre los <span class="text-orange-300 font-medium">nudos naranjas brillantes</span> para abrir cada simulación mediante el botón <strong>Go</strong>.
+            </p>
+        </div>
+
+        <!-- Contador en Vivo: Nudos Totales vs. Enlazados -->
+        <div class="glass-panel rounded-2xl px-2.5 py-2 sm:px-4 sm:py-2.5 text-[11px] sm:text-xs flex items-center gap-2 sm:gap-4 shrink-0 pointer-events-auto">
+            <div class="flex items-center gap-1 sm:gap-1.5" title="Nudos totales">
+                <span class="w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full bg-emerald-300"></span>
+                <span class="text-emerald-100/80"><strong id="stat-total" class="text-white">0</strong></span>
+            </div>
+            <div class="w-px h-3 bg-emerald-200/20"></div>
+            <div class="flex items-center gap-1 sm:gap-1.5" title="Nudos enlazados">
+                <span class="w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full bg-orange-300 shadow-[0_0_8px_#fdba74]"></span>
+                <span class="text-orange-100/80"><strong id="stat-linked" class="text-orange-300">0</strong></span>
+            </div>
+        </div>
+    </header>
+
+    <!-- Tarjeta Flotante de Detalle y Enlace del Nudo -->
+    <div id="node-card" class="node-card hidden-card">
+        <div class="glass-panel rounded-2xl p-3.5 sm:p-5 border border-orange-300/35">
+            <div class="flex items-start justify-between gap-2.5">
+                <div class="min-w-0 flex-1">
+                    <div class="flex items-center flex-wrap gap-1.5 mb-1">
+                        <span id="card-badge" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-400/15 text-emerald-200 border border-emerald-300/30 whitespace-nowrap">
+                            Nudo #1
+                        </span>
+                        <span id="card-status" class="inline-flex items-center gap-1 text-[11px] font-medium text-orange-300 whitespace-nowrap">
+                            <span class="w-1.5 h-1.5 rounded-full bg-orange-300"></span>
+                            Enlazado
+                        </span>
+                    </div>
+                    <h2 id="card-title" class="text-sm sm:text-lg font-semibold text-white truncate">Título del Proyecto</h2>
+                    <p id="card-url" class="text-[11px] sm:text-xs text-emerald-100/60 truncate mt-0.5">archivo.html</p>
+                </div>
+                <button id="card-close" type="button" aria-label="Cerrar tarjeta" class="text-emerald-100/60 hover:text-white transition-colors p-1.5 rounded-lg hover:bg-white/10 shrink-0">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+                    </svg>
+                </button>
+            </div>
+
+            <!-- Fila de Acción con Botón Go -->
+            <div class="mt-3 sm:mt-4 flex items-center gap-3">
+                <div class="flex-1 min-w-0">
+                    <div class="flex items-center justify-between text-[11px] text-emerald-100/65 mb-1">
+                        <span class="truncate">Topología Tubular</span>
+                        <span id="card-topo" class="font-medium text-orange-200 ml-1">(p=2, q=3)</span>
+                    </div>
+                    <div class="w-full h-1.5 bg-white/10 rounded-full overflow-hidden">
+                        <div id="card-progress" class="h-full bg-gradient-to-r from-emerald-300 to-orange-300 rounded-full transition-all duration-300" style="width: 100%"></div>
+                    </div>
+                </div>
+                <a id="card-go-btn" href="#"
+                   class="inline-flex items-center justify-center gap-1.5 px-4 sm:px-5 py-2 sm:py-2.5 rounded-xl text-sm font-semibold text-slate-950 bg-gradient-to-r from-orange-300 to-amber-200 hover:from-orange-200 hover:to-amber-100 shadow-lg shadow-orange-500/20 active:scale-95 transition-all whitespace-nowrap shrink-0">
+                    Go
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M13.5 4.5L21 12m0 0l-7.5 7.5M21 12H3"/>
+                    </svg>
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <!-- Leyenda Inferior Izquierda con Botón Reset View -->
+    <div class="fixed bottom-4 left-4 z-10 flex items-center gap-2.5 sm:gap-3 glass-panel rounded-xl px-3 py-1.5 sm:px-3.5 sm:py-2 text-[11px] text-emerald-100/65 pointer-events-none">
+        <span class="inline-flex items-center gap-1">
+            <span class="w-2 h-2 rounded-full bg-emerald-300/60"></span>
+            <span class="hidden sm:inline">Libre</span>
+        </span>
+        <span class="inline-flex items-center gap-1">
+            <span class="w-2 h-2 rounded-full bg-orange-300 shadow-[0_0_6px_#fdba74]"></span>
+            <span class="hidden sm:inline">Enlazado</span>
+        </span>
+        <button id="reset-cam-btn" type="button" class="ml-1 pl-2 sm:ml-2 sm:pl-2.5 border-l border-white/15 text-emerald-200 hover:text-white pointer-events-auto cursor-pointer transition-colors whitespace-nowrap">
+            Reset View
+        </button>
+    </div>
+
+    <script>
+        /* =====================================================================
+         * CONFIGURACIÓN DE ENLACES DE NUDOS TUBULARES
+         * ---------------------------------------------------------------------
+         * Edita este objeto para añadir o modificar tus simulaciones (*.html).
+         * Las claves corresponden al número de nudo (1 al 18).
+         * - Cada nudo incluido aquí brillará en color naranja/ámbar cálido
+         *   con un pulso luminoso y habilitará el botón "Go".
+         * - Los nudos no incluidos permanecerán como cristal verde esmeralda.
+         * ===================================================================== */
+        const PORTFOLIO_LINKS = {
+            1:  { title: "Nudo Trébol Tubular",      url: "ejemplo-trebol.html" },
+            4:  { title: "Nudo Cinqfoil (2,5)",      url: "ejemplo-cinqfoil.html" },
+            8:  { title: "Toroide Entrelazado 3D",   url: "ejemplo-toroide.html" },
+            13: { title: "Red de Nudos Tubulares",   url: "ejemplo-red.html" }
+            // Añade más entradas aquí, por ejemplo:
+            // 16: { title: "Mi Nueva Simulación", url: "miSimulacion.html" }
+        };
+
+        /* =====================================================================
+         * 1. ESCENA, CÁMARA, RENDERER Y CONTROLES ORBIT
+         * ===================================================================== */
+        const container = document.getElementById('canvas-container');
+        const scene = new THREE.Scene();
+        scene.fog = new THREE.FogExp2(0x050a09, 0.025);
+
+        const camera = new THREE.PerspectiveCamera(
+            45,
+            window.innerWidth / window.innerHeight,
+            0.1,
+            100
+        );
+
+        // Distancia adaptativa para que el conjunto escultórico quepa bien en móvil y escritorio
+        function getResponsiveCameraPos() {
+            const aspect = window.innerWidth / window.innerHeight;
+            if (aspect < 0.7) {
+                return new THREE.Vector3(0, 2.2, 20.5);
+            } else if (aspect < 1.0) {
+                return new THREE.Vector3(0, 2.0, 16.5);
+            }
+            return new THREE.Vector3(0, 1.8, 12.2);
+        }
+
+        camera.position.copy(getResponsiveCameraPos());
+
+        const renderer = new THREE.WebGLRenderer({
+            antialias: true,
+            alpha: true,
+            powerPreference: 'high-performance'
+        });
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setClearColor(0x000000, 0);
+        renderer.outputEncoding = THREE.sRGBEncoding;
+        container.appendChild(renderer.domElement);
+
+        const controls = new THREE.OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.06;
+        controls.target.set(0, 0.2, 0);
+        controls.minDistance = 4.0;
+        controls.maxDistance = 26;
+        controls.maxPolarAngle = Math.PI * 0.92;
+        controls.update();
+
+        /* =====================================================================
+         * 2. ILUMINACIÓN Y PLATAFORMA HEXAGONAL 3D
+         * ===================================================================== */
+        const ambientLight = new THREE.AmbientLight(0xdcfce7, 0.72);
+        scene.add(ambientLight);
+
+        const keyLight = new THREE.DirectionalLight(0xffffff, 1.15);
+        keyLight.position.set(6, 10, 8);
+        scene.add(keyLight);
+
+        const rimLight = new THREE.DirectionalLight(0x6ee7b7, 0.85);
+        rimLight.position.set(-7, 5, -6);
+        scene.add(rimLight);
+
+        const warmFill = new THREE.PointLight(0xfdba74, 0.9, 20);
+        warmFill.position.set(0, 0.5, 5);
+        scene.add(warmFill);
+
+        // Plataforma hexagonal sutil bajo los nudos flotantes
+        function createHexFloor() {
+            const hexGroup = new THREE.Group();
+            const hexRadius = 0.82;
+            const hexSpacing = 1.06;
+            const rings = 5;
+
+            const hexShape = new THREE.Shape();
+            for (let i = 0; i < 6; i++) {
+                const angle = (Math.PI / 3) * i + Math.PI / 6;
+                const x = Math.cos(angle) * hexRadius * 0.94;
+                const y = Math.sin(angle) * hexRadius * 0.94;
+                if (i === 0) hexShape.moveTo(x, y);
+                else hexShape.lineTo(x, y);
+            }
+            hexShape.closePath();
+
+            const hexGeo = new THREE.ShapeGeometry(hexShape);
+            const hexEdgesGeo = new THREE.EdgesGeometry(hexGeo);
+
+            const dx = Math.sqrt(3) * hexRadius * hexSpacing;
+            const dz = 1.5 * hexRadius * hexSpacing;
+
+            for (let q = -rings; q <= rings; q++) {
+                for (let r = -rings; r <= rings; r++) {
+                    if (Math.abs(q + r) > rings) continue;
+                    const x = dx * (q + r / 2);
+                    const z = dz * r;
+                    const dist = Math.hypot(x, z);
+                    const fade = Math.max(0.05, 1 - dist / (rings * 1.48));
+
+                    const tileMat = new THREE.MeshBasicMaterial({
+                        color: 0x0b1f19,
+                        transparent: true,
+                        opacity: 0.34 * fade,
+                        side: THREE.DoubleSide
+                    });
+                    const tile = new THREE.Mesh(hexGeo, tileMat);
+                    tile.rotation.x = -Math.PI / 2;
+                    tile.position.set(x, -3.9, z);
+                    hexGroup.add(tile);
+
+                    const edgeMat = new THREE.LineBasicMaterial({
+                        color: dist < 2.2 ? 0x6ee7b7 : 0x34d399,
+                        transparent: true,
+                        opacity: (dist < 2.2 ? 0.45 : 0.22) * fade
+                    });
+                    const edge = new THREE.LineSegments(hexEdgesGeo, edgeMat);
+                    edge.rotation.x = -Math.PI / 2;
+                    edge.position.set(x, -3.895, z);
+                    hexGroup.add(edge);
+                }
+            }
+            return hexGroup;
+        }
+        scene.add(createHexFloor());
+
+        // Partículas ambientales flotantes
+        const particleCount = 130;
+        const pGeo = new THREE.BufferGeometry();
+        const pPositions = new Float32Array(particleCount * 3);
+        for (let i = 0; i < particleCount; i++) {
+            pPositions[i * 3]     = (Math.random() - 0.5) * 18;
+            pPositions[i * 3 + 1] = (Math.random() - 0.5) * 12 + 0.5;
+            pPositions[i * 3 + 2] = (Math.random() - 0.5) * 18;
+        }
+        pGeo.setAttribute('position', new THREE.BufferAttribute(pPositions, 3));
+        const pMat = new THREE.PointsMaterial({
+            color: 0x86efac,
+            size: 0.045,
+            transparent: true,
+            opacity: 0.36
+        });
+        const dustParticles = new THREE.Points(pGeo, pMat);
+        scene.add(dustParticles);
+
+        /* =====================================================================
+         * 3. GENERACIÓN DEL CLÚSTER ESCULTÓRICO DE NUDOS TUBULARES (18 NODOS)
+         * ===================================================================== */
+        const knotClusterGroup = new THREE.Group();
+        scene.add(knotClusterGroup);
+
+        const knotMeshes = [];
+
+        // Parámetros variados (p, q) y radio para cada nudo tubular
+        const KNOT_CONFIGS = [
+            // Núcleo central y anillo interior
+            { x:  0.0, y:  0.4, z:  0.0,  p: 2, q: 3, radius: 0.78, tube: 0.20 }, // #1 (Nudo central)
+            { x: -2.2, y:  1.4, z:  0.6,  p: 3, q: 2, radius: 0.52, tube: 0.14 }, // #2
+            { x:  2.3, y:  1.2, z:  0.5,  p: 3, q: 4, radius: 0.50, tube: 0.13 }, // #3
+            { x: -1.9, y: -0.9, z:  1.4,  p: 2, q: 5, radius: 0.54, tube: 0.14 }, // #4
+            { x:  1.8, y: -1.0, z:  1.2,  p: 3, q: 5, radius: 0.48, tube: 0.12 }, // #5
+            { x:  0.0, y:  2.3, z: -0.9,  p: 2, q: 3, radius: 0.50, tube: 0.13 }, // #6
+            { x: -0.8, y: -1.8, z: -0.6,  p: 4, q: 3, radius: 0.46, tube: 0.12 }, // #7
+            { x:  0.9, y:  0.2, z: -2.1,  p: 2, q: 7, radius: 0.56, tube: 0.13 }, // #8
+            // Órbita exterior escultórica
+            { x: -3.2, y:  0.1, z: -1.0,  p: 3, q: 2, radius: 0.46, tube: 0.12 }, // #9
+            { x:  3.3, y: -0.2, z: -0.9,  p: 2, q: 5, radius: 0.44, tube: 0.11 }, // #10
+            { x: -1.4, y:  2.5, z:  1.4,  p: 4, q: 3, radius: 0.42, tube: 0.11 }, // #11
+            { x:  1.6, y:  2.4, z: -1.2,  p: 2, q: 3, radius: 0.42, tube: 0.11 }, // #12
+            { x: -2.4, y: -2.1, z: -0.5,  p: 3, q: 4, radius: 0.52, tube: 0.13 }, // #13
+            { x:  2.6, y: -2.0, z: -0.4,  p: 5, q: 2, radius: 0.44, tube: 0.11 }, // #14
+            { x:  0.1, y: -0.3, z:  2.6,  p: 2, q: 3, radius: 0.45, tube: 0.12 }, // #15
+            { x: -1.2, y:  0.9, z: -2.4,  p: 3, q: 5, radius: 0.46, tube: 0.12 }, // #16
+            { x:  2.9, y:  1.9, z:  1.1,  p: 2, q: 5, radius: 0.40, tube: 0.10 }, // #17
+            { x: -3.1, y:  1.9, z: -1.3,  p: 3, q: 4, radius: 0.42, tube: 0.11 }  // #18
+        ];
+
+        // Actualizar contadores de la cabecera
+        document.getElementById('stat-total').textContent = KNOT_CONFIGS.length;
+        document.getElementById('stat-linked').textContent = Object.keys(PORTFOLIO_LINKS).length;
+
+        // Añadir finos filamentos conectores entre nudos cercanos para dar sensación de red
+        const linePositions = [];
+        for (let i = 0; i < KNOT_CONFIGS.length; i++) {
+            for (let j = i + 1; j < KNOT_CONFIGS.length; j++) {
+                const a = KNOT_CONFIGS[i];
+                const b = KNOT_CONFIGS[j];
+                const dist = Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+                if (dist < 2.8) {
+                    linePositions.push(a.x, a.y, a.z, b.x, b.y, b.z);
+                }
+            }
+        }
+        const netGeo = new THREE.BufferGeometry();
+        netGeo.setAttribute('position', new THREE.Float32BufferAttribute(linePositions, 3));
+        const netMat = new THREE.LineBasicMaterial({
+            color: 0x34d399,
+            transparent: true,
+            opacity: 0.14
+        });
+        knotClusterGroup.add(new THREE.LineSegments(netGeo, netMat));
+
+        // Construir cada nudo tubular con material cristalino esmeralda o naranja brillante si está enlazado
+        KNOT_CONFIGS.forEach((cfg, idx) => {
+            const nodeNumber = idx + 1;
+            const linkInfo = PORTFOLIO_LINKS[nodeNumber] || null;
+
+            const geo = new THREE.TorusKnotGeometry(cfg.radius, cfg.tube, 96, 14, cfg.p, cfg.q);
+
+            const mat = linkInfo
+                ? new THREE.MeshPhysicalMaterial({
+                    color: 0xffb36b,
+                    emissive: 0xff7b29,
+                    emissiveIntensity: 0.78,
+                    roughness: 0.22,
+                    metalness: 0.15,
+                    clearcoat: 0.9,
+                    clearcoatRoughness: 0.18,
+                    transparent: true,
+                    opacity: 0.94
+                })
+                : new THREE.MeshPhysicalMaterial({
+                    color: 0x6ee7b7,
+                    roughness: 0.18,
+                    metalness: 0.05,
+                    clearcoat: 0.85,
+                    clearcoatRoughness: 0.2,
+                    transparent: true,
+                    opacity: 0.38,
+                    depthWrite: false
+                });
+
+            const mesh = new THREE.Mesh(geo, mat);
+            mesh.position.set(cfg.x, cfg.y, cfg.z);
+            mesh.rotation.set(
+                (idx * 0.7) % Math.PI,
+                (idx * 1.1) % Math.PI,
+                (idx * 0.5) % Math.PI
+            );
+
+            // Overlay de aristas (wireframe sutil)
+            const wireGeo = new THREE.EdgesGeometry(geo, 22);
+            const wireMat = new THREE.LineBasicMaterial({
+                color: linkInfo ? 0xffedd5 : 0xa7f3d0,
+                transparent: true,
+                opacity: linkInfo ? 0.45 : 0.18
+            });
+            mesh.add(new THREE.LineSegments(wireGeo, wireMat));
+
+            mesh.userData = {
+                nodeNumber,
+                p: cfg.p,
+                q: cfg.q,
+                linkInfo,
+                baseY: cfg.y,
+                baseScale: 1,
+                baseOpacity: mat.opacity,
+                baseEmissive: linkInfo ? 0.78 : 0,
+                wireMat,
+                rotSpeedX: (0.002 + (idx % 3) * 0.001) * (idx % 2 === 0 ? 1 : -1),
+                rotSpeedY: (0.003 + (idx % 4) * 0.001) * (idx % 3 === 0 ? -1 : 1),
+                phase: idx * 0.85
+            };
+
+            knotClusterGroup.add(mesh);
+            knotMeshes.push(mesh);
+        });
+
+        /* =====================================================================
+         * 4. INTERACCIÓN RAYCASTER (HOVER EN ESCRITORIO Y TAP EN MÓVIL)
+         * ===================================================================== */
+        const raycaster = new THREE.Raycaster();
+        const pointer = new THREE.Vector2(-999, -999);
+
+        let hoveredKnot = null;
+        let selectedKnot = null;
+        let pointerDownPos = { x: 0, y: 0 };
+
+        const nodeCard = document.getElementById('node-card');
+        const cardBadge = document.getElementById('card-badge');
+        const cardTitle = document.getElementById('card-title');
+        const cardUrl = document.getElementById('card-url');
+        const cardTopo = document.getElementById('card-topo');
+        const cardGoBtn = document.getElementById('card-go-btn');
+        const cardCloseBtn = document.getElementById('card-close');
+
+        function showCardForKnot(mesh) {
+            if (!mesh || !mesh.userData.linkInfo) return;
+            const d = mesh.userData;
+
+            cardBadge.textContent = `Nudo #${d.nodeNumber}`;
+            cardTitle.textContent = d.linkInfo.title;
+            cardUrl.textContent = decodeURIComponent(d.linkInfo.url);
+            cardTopo.textContent = `(p=${d.p}, q=${d.q})`;
+            cardGoBtn.href = d.linkInfo.url;
+
+            nodeCard.classList.remove('hidden-card');
+            nodeCard.classList.add('visible-card');
+        }
+
+        function hideCard() {
+            nodeCard.classList.remove('visible-card');
+            nodeCard.classList.add('hidden-card');
+            if (selectedKnot) {
+                resetKnotVisual(selectedKnot);
+                selectedKnot = null;
+            }
+        }
+
+        function highlightKnot(mesh) {
+            const d = mesh.userData;
+            mesh.scale.setScalar(1.22);
+            mesh.material.opacity = 1.0;
+            d.wireMat.opacity = 0.9;
+            if (d.linkInfo) {
+                mesh.material.emissiveIntensity = 1.45;
+            }
+        }
+
+        function resetKnotVisual(mesh) {
+            if (!mesh) return;
+            const d = mesh.userData;
+            mesh.scale.setScalar(d.baseScale);
+            mesh.material.opacity = d.baseOpacity;
+            d.wireMat.opacity = d.linkInfo ? 0.45 : 0.18;
+            if (d.linkInfo) {
+                mesh.material.emissiveIntensity = d.baseEmissive;
+            }
+        }
+
+        function updatePointerFromEvent(clientX, clientY) {
+            const rect = renderer.domElement.getBoundingClientRect();
+            pointer.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+            pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+        }
+
+        function getIntersectedLinkedKnot() {
+            raycaster.setFromCamera(pointer, camera);
+            const hits = raycaster.intersectObjects(knotMeshes, false);
+            for (const hit of hits) {
+                if (hit.object.userData.linkInfo) {
+                    return hit.object;
+                }
+            }
+            return null;
+        }
+
+        renderer.domElement.addEventListener('pointermove', (e) => {
+            if (e.pointerType === 'touch') return;
+            updatePointerFromEvent(e.clientX, e.clientY);
+            const hit = getIntersectedLinkedKnot();
+
+            if (hit !== hoveredKnot) {
+                if (hoveredKnot && hoveredKnot !== selectedKnot) {
+                    resetKnotVisual(hoveredKnot);
+                }
+                hoveredKnot = hit;
+                if (hoveredKnot) {
+                    renderer.domElement.style.cursor = 'pointer';
+                    highlightKnot(hoveredKnot);
+                    showCardForKnot(hoveredKnot);
+                } else {
+                    renderer.domElement.style.cursor = 'grab';
+                    if (!selectedKnot) {
+                        hideCard();
+                    }
+                }
+            }
+        });
+
+        renderer.domElement.addEventListener('pointerdown', (e) => {
+            pointerDownPos = { x: e.clientX, y: e.clientY };
+        });
+
+        renderer.domElement.addEventListener('pointerup', (e) => {
+            const dx = e.clientX - pointerDownPos.x;
+            const dy = e.clientY - pointerDownPos.y;
+            if (Math.hypot(dx, dy) > 8) return; // Ignorar arrastres de cámara
+
+            updatePointerFromEvent(e.clientX, e.clientY);
+            const hit = getIntersectedLinkedKnot();
+
+            if (hit) {
+                if (selectedKnot && selectedKnot !== hit) {
+                    resetKnotVisual(selectedKnot);
+                }
+                selectedKnot = hit;
+                highlightKnot(selectedKnot);
+                showCardForKnot(selectedKnot);
+            } else {
+                hideCard();
+            }
+        });
+
+        cardCloseBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            hideCard();
+        });
+
+        document.getElementById('reset-cam-btn').addEventListener('click', () => {
+            camera.position.copy(getResponsiveCameraPos());
+            controls.target.set(0, 0.2, 0);
+            controls.update();
+        });
+
+        /* =====================================================================
+         * 5. REDIMENSIONADO RESPONSIVO Y BUCLE DE ANIMACIÓN
+         * ===================================================================== */
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        const clock = new THREE.Clock();
+
+        function animate() {
+            requestAnimationFrame(animate);
+            const elapsed = clock.getElapsedTime();
+
+            // Flotación suave del conjunto
+            knotClusterGroup.rotation.y = elapsed * 0.06;
+
+            for (let i = 0; i < knotMeshes.length; i++) {
+                const mesh = knotMeshes[i];
+                const d = mesh.userData;
+
+                mesh.rotation.x += d.rotSpeedX;
+                mesh.rotation.y += d.rotSpeedY;
+                mesh.position.y = d.baseY + Math.sin(elapsed * 0.9 + d.phase) * 0.14;
+
+                // Pulso luminoso cálido en los nudos enlazados (naranjas)
+                if (d.linkInfo && mesh !== hoveredKnot && mesh !== selectedKnot) {
+                    mesh.material.emissiveIntensity = d.baseEmissive + Math.sin(elapsed * 2.4 + d.phase) * 0.28;
+                }
+            }
+
+            dustParticles.rotation.y = elapsed * 0.016;
+
+            controls.update();
+            renderer.render(scene, camera);
+        }
+
+        window.onload = function () {
+            animate();
+        };
+    </script>
+</body>
+</html>
+```
