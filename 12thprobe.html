@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>11th Probe — Fase 1: Base Fusionada</title>
+  <style>
+    body {
+      margin: 0;
+      overflow: hidden;
+      background: #11131a;
+      color: #eef1f7;
+      font-family: system-ui, -apple-system, sans-serif;
+    }
+    #hud {
+      position: fixed;
+      top: 12px;
+      left: 12px;
+      right: 12px;
+      max-width: 340px;
+      background: rgba(17, 19, 26, 0.86);
+      backdrop-filter: blur(6px);
+      padding: 12px 14px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      font-size: 13px;
+      line-height: 1.4;
+      z-index: 10;
+    }
+    #hud h1 { margin: 0 0 6px; font-size: 15px; color: #f8fafc; }
+    .metrica { color: #94a3b8; margin: 2px 0; }
+    .metrica strong { color: #4ade80; }
+    #controles {
+      position: fixed;
+      bottom: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 8px;
+      width: calc(100% - 24px);
+      z-index: 10;
+    }
+    button {
+      padding: 9px 13px;
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      border-radius: 8px;
+      background: rgba(30, 41, 59, 0.9);
+      color: #f8fafc;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button.activo { background: #2563eb; border-color: #60a5fa; }
+  </style>
+</head>
+<body>
+  <div id="hud">
+    <h1>11th Probe — Fase 1 (Base fusionada)</h1>
+    <div id="datos"></div>
+  </div>
+
+  <div id="controles">
+    <button id="btn3D" class="activo">Vista 3D</button>
+    <button id="btnPlanta">Proyección Plana</button>
+    <button id="btnBase" class="activo">Solo Base N1</button>
+    <button id="btnAmbos">Mostrar N2 (Ref.)</button>
+  </div>
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    // =========================================================
+    // 1. PARÁMETROS MAESTROS (Proporción pista olímpica)
+    // =========================================================
+    const LARGO_REAL_OLIMPICO = 176.91;
+    const LARGO_TOTAL = 75.0;
+    const ESCALA = LARGO_TOTAL / LARGO_REAL_OLIMPICO;
+
+    const RECTA = 84.39 * ESCALA;
+    const RADIO_INTERIOR = 36.50 * ESCALA;
+    const ANCHO_PISTA_REAL = 9.76 * ESCALA;
+    const R = RADIO_INTERIOR + ANCHO_PISTA_REAL / 2; // Radio eje de cada óvalo
+
+    const DIAMETRO_TUBO = 8.0 * Math.max(ESCALA, 0.5);
+    const RADIO_TUBO = DIAMETRO_TUBO / 2;
+    const ALTURA_N2 = DIAMETRO_TUBO * 1.4;
+
+    // =========================================================
+    // 2. ESCENA, CÁMARA Y LUCES
+    // =========================================================
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x11131a);
+
+    const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 1000);
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    document.body.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+
+    scene.add(new THREE.AmbientLight(0xffffff, 0.65));
+    const dirLight = new THREE.DirectionalLight(0xffffff, 1.3);
+    dirLight.position.set(60, 120, 60);
+    scene.add(dirLight);
+
+    const grid = new THREE.GridHelper(LARGO_TOTAL * 2.2, 22, 0x334155, 0x1e293b);
+    grid.position.y = -RADIO_TUBO;
+    scene.add(grid);
+
+    // =========================================================
+    // 3. FASE 1: ESTRUCTURA BASE FUSIONADA (Sin tramo central compartido)
+    // =========================================================
+    // Los dos centros en X están separados 2*R para que las rectas centrales coincidan en X = 0
+    const centroIzqX = -R;
+    const centroDerX =  R;
+
+    const puntosBase = [];
+    const pasosCurva = 32;
+    const pasosRecta = 14;
+
+    // 1. Curva superior izquierda (de X=0 hasta X=-2R)
+    for (let i = 0; i <= pasosCurva; i++) {
+      const a = (i / pasosCurva) * Math.PI;
+      puntosBase.push(new THREE.Vector3(centroIzqX + Math.cos(a) * R, 0, -RECTA / 2 - Math.sin(a) * R));
+    }
+    // 2. Recta exterior izquierda (de -Z a +Z)
+    for (let i = 1; i < pasosRecta; i++) {
+      const t = i / pasosRecta;
+      puntosBase.push(new THREE.Vector3(centroIzqX - R, 0, -RECTA / 2 + t * RECTA));
+    }
+    // 3. Curva inferior izquierda (de X=-2R hasta el nodo central inferior X=0)
+    for (let i = 0; i <= pasosCurva; i++) {
+      const a = Math.PI + (i / pasosCurva) * Math.PI;
+      puntosBase.push(new THREE.Vector3(centroIzqX + Math.cos(a) * R, 0, RECTA / 2 - Math.sin(a) * R));
+    }
+    // 4. Curva inferior derecha (del nodo central inferior X=0 hasta X=+2R)
+    for (let i = 1; i <= pasosCurva; i++) {
+      const a = Math.PI + (i / pasosCurva) * Math.PI;
+      puntosBase.push(new THREE.Vector3(centroDerX + Math.cos(a) * R, 0, RECTA / 2 - Math.sin(a) * R));
+    }
+    // 5. Recta exterior derecha (de +Z a -Z)
+    for (let i = 1; i < pasosRecta; i++) {
+      const t = i / pasosRecta;
+      puntosBase.push(new THREE.Vector3(centroDerX + R, 0, RECTA / 2 - t * RECTA));
+    }
+    // 6. Curva superior derecha (de X=+2R de vuelta al nodo central superior X=0)
+    for (let i = 1; i < pasosCurva; i++) {
+      const a = (i / pasosCurva) * Math.PI;
+      puntosBase.push(new THREE.Vector3(centroDerX + Math.cos(a) * R, 0, -RECTA / 2 - Math.sin(a) * R));
+    }
+
+    const curvaBase = new THREE.CatmullRomCurve3(puntosBase, true, 'centripetal', 0.2);
+    const geoBase = new THREE.TubeGeometry(curvaBase, 240, RADIO_TUBO, 18, true);
+    const matBase = new THREE.MeshStandardMaterial({
+      color: 0x9a3412,
+      roughness: 0.4,
+      metalness: 0.1,
+    });
+    const mallaBase = new THREE.Mesh(geoBase, matBase);
+
+    // Nodos de unión (donde se eliminó el tramo central; futuras rampas)
+    const nodoGeo = new THREE.SphereGeometry(RADIO_TUBO * 1.18, 20, 20);
+    const nodoMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.3 });
+    const nodoSup = new THREE.Mesh(nodoGeo, nodoMat);
+    nodoSup.position.set(0, 0, -RECTA / 2);
+    const nodoInf = new THREE.Mesh(nodoGeo, nodoMat);
+    nodoInf.position.set(0, 0, RECTA / 2);
+
+    const grupoN1 = new THREE.Group();
+    grupoN1.add(mallaBase, nodoSup, nodoInf);
+    scene.add(grupoN1);
+
+    // =========================================================
+    // 4. ANILLO SUPERIOR N2 (Referencia translúcida para la Fase 2/3)
+    // =========================================================
+    function crearOvaloRef(recta, radioEje, y, rotacionY, color) {
+      const pts = [];
+      for (let i = 0; i <= 32; i++) {
+        const a = (i / 32) * Math.PI;
+        pts.push(new THREE.Vector3(Math.cos(a) * radioEje, y, -recta / 2 - Math.sin(a) * radioEje));
+      }
+      for (let i = 1; i < 12; i++) {
+        pts.push(new THREE.Vector3(-radioEje, y, -recta / 2 + (i / 12) * recta));
+      }
+      for (let i = 0; i <= 32; i++) {
+        const a = Math.PI + (i / 32) * Math.PI;
+        pts.push(new THREE.Vector3(Math.cos(a) * radioEje, y, recta / 2 - Math.sin(a) * radioEje));
+      }
+      for (let i = 1; i < 12; i++) {
+        pts.push(new THREE.Vector3(radioEje, y, recta / 2 - (i / 12) * recta));
+      }
+      const c = new THREE.CatmullRomCurve3(pts, true);
+      const m = new THREE.Mesh(
+        new THREE.TubeGeometry(c, 160, RADIO_TUBO, 16, true),
+        new THREE.MeshStandardMaterial({ color, transparent: true, opacity: 0.35 })
+      );
+      m.rotation.y = rotacionY;
+      return { m, len: c.getLength() };
+    }
+
+    const supRef = crearOvaloRef(RECTA * 1.08, R, ALTURA_N2, -0.45, 0x22c55e);
+    const grupoN2 = new THREE.Group();
+    grupoN2.add(supRef.m);
+    grupoN2.visible = false; // Empezamos centrados en la Fase 1
+    scene.add(grupoN2);
+
+    // =========================================================
+    // 5. ENCUADRE AUTOMÁTICO Y MÉTRICAS
+    // =========================================================
+    const box = new THREE.Box3().setFromObject(grupoN1);
+    const size = box.getSize(new THREE.Vector3());
+    const center = box.getCenter(new THREE.Vector3());
+    const maxDim = Math.max(size.x, size.y, size.z);
+    const fov = camera.fov * (Math.PI / 180);
+    const distOptima = (maxDim / (2 * Math.tan(fov / 2))) * 1.5;
+
+    function vista3D() {
+      camera.position.set(center.x + distOptima * 0.55, center.y + distOptima * 0.75, center.z + distOptima * 0.85);
+      controls.target.copy(center);
+      controls.update();
+    }
+    function vistaPlanta() {
+      camera.position.set(center.x, center.y + distOptima * 1.25, center.z + 0.01);
+      controls.target.copy(center);
+      controls.update();
+    }
+    vista3D();
+
+    const longBase = curvaBase.getLength();
+    document.getElementById('datos').innerHTML = `
+      <div class="metrica">Escala pista: <strong>${LARGO_TOTAL.toFixed(1)} m</strong> (factor ${ESCALA.toFixed(3)})</div>
+      <div class="metrica">Base N1 fusionada (sin centro): <strong>${longBase.toFixed(1)} m</strong></div>
+      <div class="metrica">Nodos amarillos: puntos de unión para futuras rampas</div>
+    `;
+
+    // Controles UI
+    const btn3D = document.getElementById('btn3D');
+    const btnPlanta = document.getElementById('btnPlanta');
+    const btnBase = document.getElementById('btnBase');
+    const btnAmbos = document.getElementById('btnAmbos');
+
+    btn3D.onclick = () => {
+      btn3D.classList.add('activo');
+      btnPlanta.classList.remove('activo');
+      vista3D();
+    };
+    btnPlanta.onclick = () => {
+      btnPlanta.classList.add('activo');
+      btn3D.classList.remove('activo');
+      vistaPlanta();
+    };
+    btnBase.onclick = () => {
+      grupoN2.visible = false;
+      btnBase.classList.add('activo');
+      btnAmbos.classList.remove('activo');
+    };
+    btnAmbos.onclick = () => {
+      grupoN2.visible = true;
+      btnAmbos.classList.add('activo');
+      btnBase.classList.remove('activo');
+    };
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    function animate() {
+      requestAnimationFrame(animate);
+      controls.update();
+      renderer.render(scene, camera);
+    }
+    animate();
+  </script>
+</body>
+</html>
