@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>12th Probe — Pista Olímpica 1:1 (Tubo Central Único)</title>
+  <style>
+    body {
+      margin: 0;
+      overflow: hidden;
+      background: #11131a;
+      color: #eef1f7;
+      font-family: system-ui, -apple-system, sans-serif;
+    }
+    #hud {
+      position: fixed;
+      top: 12px;
+      left: 12px;
+      right: 12px;
+      max-width: 360px;
+      background: rgba(17, 19, 26, 0.88);
+      backdrop-filter: blur(6px);
+      padding: 12px 14px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      font-size: 13px;
+      line-height: 1.45;
+      z-index: 10;
+    }
+    #hud h1 { margin: 0 0 6px; font-size: 15px; color: #f8fafc; }
+    .metrica { color: #94a3b8; margin: 2px 0; }
+    .metrica strong { color: #4ade80; }
+    #controles {
+      position: fixed;
+      bottom: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 8px;
+      width: calc(100% - 24px);
+      z-index: 10;
+    }
+    button {
+      padding: 9px 13px;
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      border-radius: 8px;
+      background: rgba(30, 41, 59, 0.92);
+      color: #f8fafc;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button.activo { background: #2563eb; border-color: #60a5fa; }
+  </style>
+</head>
+<body>
+  <div id="hud">
+    <h1>12th Probe — Escala Olímpica 1:1</h1>
+    <div id="datos"></div>
+  </div>
+
+  <div id="controles">
+    <button id="btn3D" class="activo">Vista 3D</button>
+    <button id="btnPlanta">Proyección Plana</button>
+    <button id="btnBase" class="activo">Solo Base N1</button>
+    <button id="btnAmbos">Mostrar N2 (Ref.)</button>
+  </div>
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    // =========================================================
+    // 1. MEDIDAS OFICIALES DE PISTA OLÍMPICA (ESCALA 1:1 EN METROS)
+    // =========================================================
+    const RECTA = 84.39;               // Longitud oficial de cada recta
+    const RADIO_INTERIOR = 36.50;      // Radio interior oficial
+    const ANCHO_PISTA = 9.76;          // 8 calles x 1.22 m
+    const R = RADIO_INTERIOR + ANCHO_PISTA / 2; // 41.38 m (eje central)
+
+    const DIAMETRO_TUBO = 8.0;         // Tubo real de 8 m de diámetro
+    const RADIO_TUBO = DIAMETRO_TUBO / 2;
+
+    // Desfase longitudinal: el anillo B se retrasa para alinear con el arco de A
+    const DESFASE_Z = RECTA / 2;       // 42.195 m (ajusta si lo quieres más o menos escalonado)
+    const ALTURA_N2 = 16.0;            // Nivel superior (suficiente para paso libre bajo 8m)
+
+    // =========================================================
+    // 2. ESCENA, CÁMARA Y LUCES
+    // =========================================================
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x11131a);
+
+    const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.5, 2000);
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    document.body.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+
+    scene.add(new THREE.AmbientLight(0xffffff, 0.65));
+    const dirLight = new THREE.DirectionalLight(0xffffff, 1.35);
+    dirLight.position.set(150, 260, 150);
+    scene.add(dirLight);
+
+    const grid = new THREE.GridHelper(360, 36, 0x334155, 0x1e293b);
+    grid.position.y = -RADIO_TUBO;
+    scene.add(grid);
+
+    // =========================================================
+    // 3. HELPER PARA CREAR TRAMOS DE TUBO LIMPIOS
+    // =========================================================
+    const matBase = new THREE.MeshStandardMaterial({
+      color: 0x9a3412,
+      roughness: 0.4,
+      metalness: 0.1,
+    });
+    const matCentral = new THREE.MeshStandardMaterial({
+      color: 0xc2410c,
+      roughness: 0.35,
+      metalness: 0.15,
+    });
+
+    function crearTubo(puntos, material, closed = false, seg = 120) {
+      const curva = new THREE.CatmullRomCurve3(puntos, closed);
+      const geo = new THREE.TubeGeometry(curva, seg, RADIO_TUBO, 18, closed);
+      return { malla: new THREE.Mesh(geo, material), len: curva.getLength() };
+    }
+
+    // Genera un arco semicircular de 180° en XZ
+    function puntosArco(cx, cz, radio, angInicio, angFin, pasos = 32) {
+      const pts = [];
+      for (let i = 0; i <= pasos; i++) {
+        const a = angInicio + (i / pasos) * (angFin - angInicio);
+        pts.push(new THREE.Vector3(cx + Math.cos(a) * radio, 0, cz - Math.sin(a) * radio));
+      }
+      return pts;
+    }
+
+    // =========================================================
+    // 4. BASE N1: DOS ANILLOS ESCALONADOS CON UN SOLO TUBO CENTRAL
+    // =========================================================
+    // Anillo A (izq): centroX = -R, centroZ = 0      -> recta Z de -42.195 a +42.195
+    // Anillo B (der): centroX = +R, centroZ = DESFASE -> recta Z de 0 a +84.39
+    // La zona compartida en X = 0 va desde Z = 0 hasta Z = +42.195 (SOLO UN TUBO)
+    const grupoN1 = new THREE.Group();
+    const zMinA = -RECTA / 2;
+    const zMaxA =  RECTA / 2;
+    const zMinB = zMinA + DESFASE_Z;
+    const zMaxB = zMaxA + DESFASE_Z;
+
+    // A) Anillo Izquierdo (exterior: arco sup + recta izq + arco inf + tramo central NO compartido)
+    const ptsIzq = [
+      ...puntosArco(-R, zMinA, R, 0, Math.PI),         // arco superior A
+      new THREE.Vector3(-2 * R, 0, zMaxA),             // recta exterior izquierda A
+      ...puntosArco(-R, zMaxA, R, Math.PI, 2 * Math.PI) // arco inferior A (termina en X=0, Z=zMaxA)
+    ];
+    const tramoIzq = crearTubo(ptsIzq, matBase, false, 140);
+
+    // B) Recta interior de A NO compartida (de zMinA hasta zMinB en X=0)
+    const tramoIntA = crearTubo([
+      new THREE.Vector3(0, 0, zMinA),
+      new THREE.Vector3(0, 0, zMinB)
+    ], matBase, false, 30);
+
+    // C) Anillo Derecho (exterior: arco sup + recta der + arco inf)
+    const ptsDer = [
+      ...puntosArco(R, zMinB, R, Math.PI, 0),          // arco superior B (empieza en X=0, Z=zMinB)
+      new THREE.Vector3(2 * R, 0, zMaxB),              // recta exterior derecha B
+      ...puntosArco(R, zMaxB, R, 0, -Math.PI)          // arco inferior B (termina en X=0, Z=zMaxB)
+    ];
+    const tramoDer = crearTubo(ptsDer, matBase, false, 140);
+
+    // D) Recta interior de B NO compartida (de zMaxA hasta zMaxB en X=0)
+    const tramoIntB = crearTubo([
+      new THREE.Vector3(0, 0, zMaxA),
+      new THREE.Vector3(0, 0, zMaxB)
+    ], matBase, false, 30);
+
+    // E) TUBO CENTRAL ÚNICO COMPARTIDO (de zMinB hasta zMaxA en X=0)
+    const tramoCentral = crearTubo([
+      new THREE.Vector3(0, 0, zMinB),
+      new THREE.Vector3(0, 0, zMaxA)
+    ], matCentral, false, 40);
+
+    grupoN1.add(tramoIzq.malla, tramoIntA.malla, tramoDer.malla, tramoIntB.malla, tramoCentral.malla);
+
+    // Nodos de intersección / unión (donde nacen o se cruzan las futuras rampas)
+    const nodoGeo = new THREE.SphereGeometry(RADIO_TUBO * 1.25, 20, 20);
+    const nodoMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.3 });
+    [
+      new THREE.Vector3(0, 0, zMinB), // Nodo superior compartido
+      new THREE.Vector3(0, 0, zMaxA), // Nodo inferior compartido
+    ].forEach((pos) => {
+      const n = new THREE.Mesh(nodoGeo, nodoMat);
+      n.position.copy(pos);
+      grupoN1.add(n);
+    });
+
+    scene.add(grupoN1);
+
+    // =========================================================
+    // 5. REFERENCIA N2 (Anillo superior diagonal a escala 1:1)
+    // =========================================================
+    const ptsN2 = [
+      ...puntosArco(0, -RECTA / 2, R, 0, Math.PI),
+      new THREE.Vector3(-R, 0, RECTA / 2),
+      ...puntosArco(0, RECTA / 2, R, Math.PI, 2 * Math.PI),
+      new THREE.Vector3(R, 0, -RECTA / 2),
+    ].map(p => new THREE.Vector3(p.x, ALTURA_N2, p.z));
+
+    const curvaN2 = new THREE.CatmullRomCurve3(ptsN2, true);
+    const mallaN2 = new THREE.Mesh(
+      new THREE.TubeGeometry(curvaN2, 180, RADIO_TUBO, 16, true),
+      new THREE.MeshStandardMaterial({ color: 0x22c55e, transparent: true, opacity: 0.38 })
+    );
+    mallaN2.rotation.y = -0.45;
+    mallaN2.position.z = DESFASE_Z / 2; // Centrado sobre el conjunto escalonado
+
+    const grupoN2 = new THREE.Group();
+    grupoN2.add(mallaN2);
+    grupoN2.visible = false;
+    scene.add(grupoN2);
+
+    // =========================================================
+    // 6. ENCUADRE AUTOMÁTICO Y MÉTRICAS
+    // =========================================================
+    const box = new THREE.Box3().setFromObject(grupoN1);
+    const size = box.getSize(new THREE.Vector3());
+    const center = box.getCenter(new THREE.Vector3());
+    const maxDim = Math.max(size.x, size.y, size.z);
+    const fov = camera.fov * (Math.PI / 180);
+    const distOptima = (maxDim / (2 * Math.tan(fov / 2))) * 1.45;
+
+    function vista3D() {
+      camera.position.set(center.x + distOptima * 0.6, center.y + distOptima * 0.72, center.z + distOptima * 0.85);
+      controls.target.copy(center);
+      controls.update();
+    }
+    function vistaPlanta() {
+      camera.position.set(center.x, center.y + distOptima * 1.25, center.z + 0.01);
+      controls.target.copy(center);
+      controls.update();
+    }
+    vista3D();
+
+    const lenBaseSinDuplicados =
+      tramoIzq.len + tramoIntA.len + tramoDer.len + tramoIntB.len + tramoCentral.len;
+    const lenN2 = curvaN2.getLength();
+
+    document.getElementById('datos').innerHTML = `
+      <div class="metrica">Escala: <strong>1:1 Olímpica</strong> (tubos Ø ${DIAMETRO_TUBO} m)</div>
+      <div class="metrica">Desfase Z entre anillos: <strong>${DESFASE_Z.toFixed(2)} m</strong></div>
+      <div class="metrica">Tubo central único compartido: <strong>${tramoCentral.len.toFixed(2)} m</strong></div>
+      <div class="metrica">Base N1 limpia (sin solapes): <strong>${lenBaseSinDuplicados.toFixed(1)} m</strong></div>
+      <div class="metrica">Anillo N2 (ref.): <strong>${lenN2.toFixed(1)} m</strong></div>
+      <div class="metrica">Paseo máximo teórico: <strong>${(lenBaseSinDuplicados + lenN2).toFixed(1)} m</strong></div>
+    `;
+
+    // Controles UI
+    const btn3D = document.getElementById('btn3D');
+    const btnPlanta = document.getElementById('btnPlanta');
+    const btnBase = document.getElementById('btnBase');
+    const btnAmbos = document.getElementById('btnAmbos');
+
+    btn3D.onclick = () => {
+      btn3D.classList.add('activo');
+      btnPlanta.classList.remove('activo');
+      vista3D();
+    };
+    btnPlanta.onclick = () => {
+      btnPlanta.classList.add('activo');
+      btn3D.classList.remove('activo');
+      vistaPlanta();
+    };
+    btnBase.onclick = () => {
+      grupoN2.visible = false;
+      btnBase.classList.add('activo');
+      btnAmbos.classList.remove('activo');
+    };
+    btnAmbos.onclick = () => {
+      grupoN2.visible = true;
+      btnAmbos.classList.add('activo');
+      btnBase.classList.remove('activo');
+    };
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    function animate() {
+      requestAnimationFrame(animate);
+      controls.update();
+      renderer.render(scene, camera);
+    }
+    animate();
+  </script>
+</body>
+</html>
