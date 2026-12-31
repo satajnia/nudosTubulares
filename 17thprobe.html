@@ -292,35 +292,59 @@
       exportGroup.add(eslabonAl.malla, eslabonBe.malla, eslabonN2.malla, tangGroup);
       ariadnaGroup.add(m1, m2);
 
-      // D) Hilo de Ariadna (recorrido continuo visible encima de todo)
+            // D) Hilo de Ariadna (recorrido exacto por el eje de los tubos, sin atajos por el aire)
       const yOff = 5.0;
-      const rutaPts = [
-        // 1. Arco superior de Al -> tangente superior -> arco superior de Be
-        ...puntosArco(xAl, -RECTA_BASE / 2, R, Math.PI, 0, yOff),
-        tSupP1.clone().setY(yOff),
-        tSupP2.clone().setY(yOff),
-        // 2. Baja por la recta exterior de Be hasta el arco inferior de Be
-        new THREE.Vector3(xBe + R, yOff, -RECTA_BASE / 2 + desfaseZ),
-        new THREE.Vector3(xBe + R, yOff,  RECTA_BASE / 2 + desfaseZ),
-        ...puntosArco(xBe, RECTA_BASE / 2 + desfaseZ, R, 0, -Math.PI, yOff),
-        // 3. Tangente inferior -> arco inferior de Al
-        tInfP2.clone().setY(yOff),
-        tInfP1.clone().setY(yOff),
-        ...puntosArco(xAl, RECTA_BASE / 2, R, -Math.PI, 0, yOff),
-        // 4. Salto a N2 (sube por el puente diagonal hasta el arco superior de Be)
-        new THREE.Vector3(xAl, alturaN2 + yOff, RECTA_BASE / 2),
-        new THREE.Vector3(xBe, alturaN2 + yOff, -RECTA_BASE / 2 + desfaseZ),
-      ];
+      const rutaPts = [];
 
-      curvaAriadna = new THREE.CatmullRomCurve3(rutaPts, false, 'centripetal', 0.15);
+      // 1. Arco superior de Al (de izquierda a derecha, hasta el inicio de la tangente superior)
+      rutaPts.push(...puntosArco(xAl, -RECTA_BASE / 2, R, Math.PI, 0, yOff, 32));
+
+      // 2. Tangente superior (muestreada para que sea recta y no se curve)
+      for (let i = 1; i <= 12; i++) {
+        rutaPts.push(new THREE.Vector3().lerpVectors(tSupP1, tSupP2, i / 12).setY(yOff));
+      }
+
+      // 3. Recta exterior derecha de Be (baja pegada al tubo de Be)
+      const pBeSupDer = new THREE.Vector3(xBe + R, yOff, -RECTA_BASE / 2 + desfaseZ);
+      const pBeInfDer = new THREE.Vector3(xBe + R, yOff,  RECTA_BASE / 2 + desfaseZ);
+      for (let i = 1; i <= 12; i++) {
+        rutaPts.push(new THREE.Vector3().lerpVectors(pBeSupDer, pBeInfDer, i / 12));
+      }
+
+      // 4. Arco inferior de Be (exactamente sobre el tubo de Be)
+      rutaPts.push(...puntosArco(xBe, RECTA_BASE / 2 + desfaseZ, R, 0, -Math.PI, yOff, 32));
+
+      // 5. Tangente inferior (recta de Be hacia Al)
+      for (let i = 1; i <= 12; i++) {
+        rutaPts.push(new THREE.Vector3().lerpVectors(tInfP2, tInfP1, i / 12).setY(yOff));
+      }
+
+      // 6. Arco inferior de Al (por el borde del tubo de Al hasta el punto de subida a N2)
+      rutaPts.push(...puntosArco(xAl, RECTA_BASE / 2, R, -Math.PI, 0, yOff, 32));
+
+      // 7. Tramo diagonal real de N2 (sigue la recta exacta de N2 respetando su giro y altura)
+      const n2Dir = new THREE.Vector3().subVectors(c2, c1).normalize();
+      const n2Perp = new THREE.Vector3(n2Dir.z, 0, -n2Dir.x); // Lateral exacto de N2
+      const pN2Inicio = c1.clone().addScaledVector(n2Perp, R).setY(alturaN2 + yOff);
+      const pN2Fin    = c2.clone().addScaledVector(n2Perp, R).setY(alturaN2 + yOff);
+
+      for (let i = 0; i <= 16; i++) {
+        rutaPts.push(new THREE.Vector3().lerpVectors(pN2Inicio, pN2Fin, i / 16));
+      }
+
+      // 8. Arco superior de Be (cierra por encima de la curva verde de N2)
+      rutaPts.push(...puntosArco(xBe, -RECTA_BASE / 2 + desfaseZ, R, 0, Math.PI, alturaN2 + yOff, 32));
+
+      curvaAriadna = new THREE.CatmullRomCurve3(rutaPts, false, 'centripetal', 0.05);
       totalAriadnaLen = curvaAriadna.getLength();
-      hiloGeo = new THREE.TubeGeometry(curvaAriadna, 500, 2.0, 8, false);
+      hiloGeo = new THREE.TubeGeometry(curvaAriadna, 600, 1.8, 8, false);
       const hiloMat = new THREE.MeshBasicMaterial({ color: 0xfbbf24, depthTest: false });
       hiloMalla = new THREE.Mesh(hiloGeo, hiloMat);
       hiloMalla.renderOrder = 999;
       hiloMalla.geometry.setDrawRange(0, 0);
       hiloMalla.visible = false;
       totalIndices = hiloGeo.index.count;
+
 
       bolaAriadna = new THREE.Mesh(
         new THREE.SphereGeometry(RADIO_TUBO * 1.05, 16, 16),
