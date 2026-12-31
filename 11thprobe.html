@@ -1,37 +1,279 @@
-// Función rápida para crear un óvalo (estadio) en 3D
-function crearOvalo(largo, ancho, y, rotacionZ = 0, color = 0x8b4513) {
-  const radio = ancho / 2;
-  const recta = largo - ancho;
-  const puntos = [];
-  const pasos = 24;
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>11th Probe - Pasarela Olímpica 3D</title>
+  <style>
+    body {
+      margin: 0;
+      overflow: hidden;
+      background: #11131a;
+      color: #eef1f7;
+      font-family: system-ui, -apple-system, sans-serif;
+    }
+    #hud {
+      position: fixed;
+      top: 12px;
+      left: 12px;
+      right: 12px;
+      max-width: 340px;
+      background: rgba(17, 19, 26, 0.85);
+      backdrop-filter: blur(6px);
+      padding: 12px 14px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      font-size: 13px;
+      line-height: 1.4;
+      z-index: 10;
+    }
+    #hud h1 {
+      margin: 0 0 6px;
+      font-size: 15px;
+      color: #f8fafc;
+    }
+    .metrica { color: #94a3b8; margin: 2px 0; }
+    .metrica strong { color: #4ade80; }
+    #controles {
+      position: fixed;
+      bottom: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 8px;
+      width: calc(100% - 24px);
+      z-index: 10;
+    }
+    button {
+      padding: 9px 13px;
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      border-radius: 8px;
+      background: rgba(30, 41, 59, 0.9);
+      color: #f8fafc;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button.activo {
+      background: #2563eb;
+      border-color: #60a5fa;
+    }
+  </style>
+</head>
+<body>
+  <div id="hud">
+    <h1>11th Probe — Pasarela Tubular</h1>
+    <div id="datos"></div>
+  </div>
 
-  // Semicírculo superior
-  for (let i = 0; i <= pasos; i++) {
-    const a = (i / pasos) * Math.PI;
-    puntos.push(new THREE.Vector3(Math.cos(a) * radio, y, -recta / 2 - Math.sin(a) * radio));
-  }
-  // Semicírculo inferior
-  for (let i = 0; i <= pasos; i++) {
-    const a = Math.PI + (i / pasos) * Math.PI;
-    puntos.push(new THREE.Vector3(Math.cos(a) * radio, y, recta / 2 - Math.sin(a) * radio));
-  }
+  <div id="controles">
+    <button id="btn3D" class="activo">Vista 3D</button>
+    <button id="btnPlanta">Proyección Plana</button>
+    <button id="btnN1">Solo N1 (Base)</button>
+    <button id="btnN2">Solo N2 (Sup.)</button>
+    <button id="btnTodos" class="activo">Ambos niveles</button>
+  </div>
 
-  const curva = new THREE.CatmullRomCurve3(puntos, true);
-  // Tubo de 8m de diámetro -> radio 4
-  const geo = new THREE.TubeGeometry(curva, 100, 4, 16, true);
-  const mat = new THREE.MeshStandardMaterial({ color, transparent: true, opacity: 0.75 });
-  const malla = new THREE.Mesh(geo, mat);
-  malla.rotation.y = rotacionZ;
-  return malla;
-}
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
 
-// Nivel base (marrón)
-const pistaIzq = crearOvalo(75, 20, 0, 0, 0x8b4513);
-pistaIzq.position.x = -10;
-const pistaDer = crearOvalo(75, 20, 0, 0, 0x8b4513);
-pistaDer.position.x = 10;
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
-// Nivel superior (verde) inclinado en diagonal
-const pistaVerde = crearOvalo(80, 20, 10, -0.45, 0x22c55e);
+    // =========================================================
+    // 1. PARÁMETROS MAESTROS (Cambia solo LARGO_TOTAL para escalar todo)
+    // =========================================================
+    const LARGO_REAL_OLIMPICO = 176.91; // metros (extremo a extremo, 8 calles)
+    const LARGO_TOTAL = 75.0;           // Tu escala objetivo en metros
+    const ESCALA = LARGO_TOTAL / LARGO_REAL_OLIMPICO;
 
-scene.add(pistaIzq, pistaDer, pistaVerde);
+    const RECTA = 84.39 * ESCALA;
+    const RADIO_INTERIOR = 36.50 * ESCALA;
+    const ANCHO_PISTA_REAL = 9.76 * ESCALA; // 8 calles x 1.22m
+    const RADIO_EJE = RADIO_INTERIOR + ANCHO_PISTA_REAL / 2;
+
+    // Tubo de 8m de diámetro a escala real -> radio 4m (ajustable si quieres mantener 8m fijos)
+    const DIAMETRO_TUBO = 8.0 * Math.max(ESCALA, 0.5);
+    const RADIO_TUBO = DIAMETRO_TUBO / 2;
+    const ALTURA_N2 = DIAMETRO_TUBO * 1.4; // Separación vertical entre N1 y N2
+
+    // =========================================================
+    // 2. ESCENA, CÁMARA Y LUCES
+    // =========================================================
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x11131a);
+
+    const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 1000);
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    document.body.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+
+    scene.add(new THREE.AmbientLight(0xffffff, 0.65));
+    const dirLight = new THREE.DirectionalLight(0xffffff, 1.3);
+    dirLight.position.set(60, 120, 60);
+    scene.add(dirLight);
+
+    // Rejilla de referencia en el suelo (N1)
+    const grid = new THREE.GridHelper(LARGO_TOTAL * 2, 20, 0x334155, 0x1e293b);
+    grid.position.y = -RADIO_TUBO;
+    scene.add(grid);
+
+    // =========================================================
+    // 3. GENERADOR DE ÓVALO OLÍMPICO (2 rectas + 2 semicírculos)
+    // =========================================================
+    function crearOvaloOlimpico(recta, radioEje, y, rotacionY, color, opacidad = 0.82) {
+      const puntos = [];
+      const pasosCurva = 32;
+      const pasosRecta = 12;
+
+      // Semicírculo superior (de derecha a izquierda en -Z)
+      for (let i = 0; i <= pasosCurva; i++) {
+        const a = (i / pasosCurva) * Math.PI;
+        puntos.push(new THREE.Vector3(Math.cos(a) * radioEje, y, -recta / 2 - Math.sin(a) * radioEje));
+      }
+      // Recta izquierda
+      for (let i = 1; i < pasosRecta; i++) {
+        const t = i / pasosRecta;
+        puntos.push(new THREE.Vector3(-radioEje, y, -recta / 2 + t * recta));
+      }
+      // Semicírculo inferior (de izquierda a derecha en +Z)
+      for (let i = 0; i <= pasosCurva; i++) {
+        const a = Math.PI + (i / pasosCurva) * Math.PI;
+        puntos.push(new THREE.Vector3(Math.cos(a) * radioEje, y, recta / 2 - Math.sin(a) * radioEje));
+      }
+      // Recta derecha
+      for (let i = 1; i < pasosRecta; i++) {
+        const t = i / pasosRecta;
+        puntos.push(new THREE.Vector3(radioEje, y, recta / 2 - t * recta));
+      }
+
+      const curva = new THREE.CatmullRomCurve3(puntos, true);
+      const geo = new THREE.TubeGeometry(curva, 160, RADIO_TUBO, 18, true);
+      const mat = new THREE.MeshStandardMaterial({
+        color,
+        roughness: 0.4,
+        metalness: 0.1,
+        transparent: true,
+        opacity: opacidad,
+      });
+
+      const malla = new THREE.Mesh(geo, mat);
+      malla.rotation.y = rotacionY;
+      return { malla, longitud: curva.getLength() };
+    }
+
+    // Grupos por niveles
+    const grupoN1 = new THREE.Group();
+    const grupoN2 = new THREE.Group();
+    const grupoTotal = new THREE.Group();
+
+    const separacionX = RADIO_EJE * 0.95; // Dos pistas pegadas/tocándose
+
+    const izq = crearOvaloOlimpico(RECTA, RADIO_EJE, 0, 0, 0x9a3412);
+    izq.malla.position.x = -separacionX;
+
+    const der = crearOvaloOlimpico(RECTA, RADIO_EJE, 0, 0, 0x9a3412);
+    der.malla.position.x = separacionX;
+
+    const sup = crearOvaloOlimpico(RECTA * 1.08, RADIO_EJE, ALTURA_N2, -0.45, 0x22c55e);
+
+    grupoN1.add(izq.malla, der.malla);
+    grupoN2.add(sup.malla);
+    grupoTotal.add(grupoN1, grupoN2);
+    scene.add(grupoTotal);
+
+    // =========================================================
+    // 4. ENCUADRE AUTOMÁTICO (Siempre cabe en pantalla)
+    // =========================================================
+    const box = new THREE.Box3().setFromObject(grupoTotal);
+    const size = box.getSize(new THREE.Vector3());
+    const center = box.getCenter(new THREE.Vector3());
+    const maxDim = Math.max(size.x, size.y, size.z);
+    const fov = camera.fov * (Math.PI / 180);
+    const distOptima = (maxDim / (2 * Math.tan(fov / 2))) * 1.45;
+
+    function vista3D() {
+      camera.position.set(center.x + distOptima * 0.65, center.y + distOptima * 0.7, center.z + distOptima * 0.85);
+      controls.target.copy(center);
+      controls.update();
+    }
+
+    function vistaPlanta() {
+      camera.position.set(center.x, center.y + distOptima * 1.25, center.z + 0.01);
+      controls.target.copy(center);
+      controls.update();
+    }
+    vista3D();
+
+    // =========================================================
+    // 5. DATOS EN PANTALLA (Paseo máximo)
+    // =========================================================
+    const totalTeorico = izq.longitud + der.longitud + sup.longitud;
+    const datosEl = document.getElementById('datos');
+    datosEl.innerHTML = `
+      <div class="metrica">Escala pista: <strong>${LARGO_TOTAL.toFixed(1)} m</strong> (factor ${ESCALA.toFixed(3)})</div>
+      <div class="metrica">Óvalo N1 (izq/der): <strong>${izq.longitud.toFixed(1)} m</strong> c/u</div>
+      <div class="metrica">Óvalo N2 (diagonal): <strong>${sup.longitud.toFixed(1)} m</strong></div>
+      <div class="metrica">Paseo máximo teórico: <strong>${totalTeorico.toFixed(1)} m</strong></div>
+      <div class="metrica">Diámetro tubo (escala): <strong>${DIAMETRO_TUBO.toFixed(2)} m</strong></div>
+    `;
+
+    // Botones
+    const btn3D = document.getElementById('btn3D');
+    const btnPlanta = document.getElementById('btnPlanta');
+    const btnN1 = document.getElementById('btnN1');
+    const btnN2 = document.getElementById('btnN2');
+    const btnTodos = document.getElementById('btnTodos');
+
+    btn3D.onclick = () => {
+      btn3D.classList.add('activo');
+      btnPlanta.classList.remove('activo');
+      vista3D();
+    };
+    btnPlanta.onclick = () => {
+      btnPlanta.classList.add('activo');
+      btn3D.classList.remove('activo');
+      vistaPlanta();
+    };
+
+    function actualizarNiveles(n1, n2, btnActivo) {
+      grupoN1.visible = n1;
+      grupoN2.visible = n2;
+      [btnN1, btnN2, btnTodos].forEach(b => b.classList.remove('activo'));
+      btnActivo.classList.add('activo');
+    }
+
+    btnN1.onclick = () => actualizarNiveles(true, false, btnN1);
+    btnN2.onclick = () => actualizarNiveles(false, true, btnN2);
+    btnTodos.onclick = () => actualizarNiveles(true, true, btnTodos);
+
+    // Resize
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // Bucle de animación
+    function animate() {
+      requestAnimationFrame(animate);
+      controls.update();
+      renderer.render(scene, camera);
+    }
+    animate();
+  </script>
+</body>
+</html>
