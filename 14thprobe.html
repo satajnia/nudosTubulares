@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>12th Probe — Al, Be, N2 Fusionado & Hilo de Ariadna</title>
+  <style>
+    body {
+      margin: 0;
+      overflow: hidden;
+      background: #11131a;
+      color: #eef1f7;
+      font-family: system-ui, -apple-system, sans-serif;
+    }
+    #hud {
+      position: fixed;
+      top: 12px;
+      left: 12px;
+      right: 12px;
+      max-width: 360px;
+      background: rgba(17, 19, 26, 0.88);
+      backdrop-filter: blur(6px);
+      padding: 12px 14px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      font-size: 13px;
+      line-height: 1.45;
+      z-index: 10;
+    }
+    #hud h1 { margin: 0 0 6px; font-size: 15px; color: #f8fafc; }
+    .metrica { color: #94a3b8; margin: 2px 0; }
+    .metrica strong { color: #4ade80; }
+    #ariadna-info { color: #fbbf24; font-weight: 600; margin-top: 6px; }
+    #controles {
+      position: fixed;
+      bottom: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 8px;
+      width: calc(100% - 24px);
+      z-index: 10;
+    }
+    button {
+      padding: 9px 12px;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 8px;
+      background: rgba(30, 41, 59, 0.92);
+      color: #f8fafc;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button.activo { background: #2563eb; border-color: #60a5fa; }
+    button#btnAriadna.activo { background: #d97706; border-color: #fbbf24; }
+  </style>
+</head>
+<body>
+  <div id="hud">
+    <h1>12th Probe — Al, Be &amp; N2</h1>
+    <div id="datos"></div>
+    <div id="ariadna-info"></div>
+  </div>
+
+  <div id="controles">
+    <button id="btn3D" class="activo">Vista 3D</button>
+    <button id="btnPlanta">Planta</button>
+    <button id="btnFusionar">Fusionar N2 (Verde)</button>
+    <button id="btnAriadna">Hilo de Ariadna</button>
+  </div>
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    // =========================================================
+    // 1. MEDIDAS OFICIALES OLÍMPICAS (ESCALA 1:1 EN METROS)
+    // =========================================================
+    const RECTA = 84.39;
+    const RADIO_INTERIOR = 36.50;
+    const ANCHO_PISTA = 9.76;
+    const R = RADIO_INTERIOR + ANCHO_PISTA / 2; // 41.38 m
+
+    const DIAMETRO_TUBO = 8.0;
+    const RADIO_TUBO = DIAMETRO_TUBO / 2;
+    const DESFASE_Z = RECTA / 2;                // Be se retrasa 42.195 m
+    const ALTURA_N2_SEP = 18.0;                 // Altura N2 cuando no está fusionado
+
+    // =========================================================
+    // 2. ESCENA, CÁMARA Y LUCES
+    // =========================================================
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x11131a);
+
+    const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.5, 2000);
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    document.body.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+
+    scene.add(new THREE.AmbientLight(0xffffff, 0.65));
+    const dirLight = new THREE.DirectionalLight(0xffffff, 1.35);
+    dirLight.position.set(150, 260, 150);
+    scene.add(dirLight);
+
+    const grid = new THREE.GridHelper(380, 38, 0x334155, 0x1e293b);
+    grid.position.y = -RADIO_TUBO;
+    scene.add(grid);
+
+    // =========================================================
+    // 3. HELPERS GEOMÉTRICOS
+    // =========================================================
+    const matBase = new THREE.MeshStandardMaterial({ color: 0x9a3412, roughness: 0.4, metalness: 0.1 });
+    const matCentral = new THREE.MeshStandardMaterial({ color: 0xc2410c, roughness: 0.35, metalness: 0.15 });
+    const matVerde = new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.3, transparent: true, opacity: 0.85 });
+
+    function crearTubo(puntos, material, closed = false, seg = 100, radio = RADIO_TUBO) {
+      const curva = new THREE.CatmullRomCurve3(puntos, closed);
+      const geo = new THREE.TubeGeometry(curva, seg, radio, 16, closed);
+      return { malla: new THREE.Mesh(geo, material), curva, len: curva.getLength() };
+    }
+
+    function puntosArco(cx, cz, radio, angInicio, angFin, y = 0, pasos = 32) {
+      const pts = [];
+      for (let i = 0; i <= pasos; i++) {
+        const a = angInicio + (i / pasos) * (angFin - angInicio);
+        pts.push(new THREE.Vector3(cx + Math.cos(a) * radio, y, cz - Math.sin(a) * radio));
+      }
+      return pts;
+    }
+
+    // =========================================================
+    // 4. BASE N1: ANILLO AL (izq) Y ANILLO BE (der)
+    // =========================================================
+    const zMinA = -RECTA / 2;
+    const zMaxA =  RECTA / 2;
+    const zMinB = zMinA + DESFASE_Z;
+    const zMaxB = zMaxA + DESFASE_Z;
+
+    const grupoN1 = new THREE.Group();
+
+    // Arco superior Al + Recta izq Al + Arco inferior Al
+    const arcoSupAl = crearTubo(puntosArco(-R, zMinA, R, 0, Math.PI), matBase, false, 60);
+    const rectaIzqAl = crearTubo([new THREE.Vector3(-2 * R, 0, zMinA), new THREE.Vector3(-2 * R, 0, zMaxA)], matBase, false, 40);
+    const arcoInfAl = crearTubo(puntosArco(-R, zMaxA, R, Math.PI, 2 * Math.PI), matBase, false, 60);
+    const rectaIntAl = crearTubo([new THREE.Vector3(0, 0, zMinA), new THREE.Vector3(0, 0, zMinB)], matBase, false, 30);
+
+    // Arco superior Be + Recta der Be + Arco inferior Be
+    const arcoSupBe = crearTubo(puntosArco(R, zMinB, R, Math.PI, 0), matBase, false, 60);
+    const rectaDerBe = crearTubo([new THREE.Vector3(2 * R, 0, zMinB), new THREE.Vector3(2 * R, 0, zMaxB)], matBase, false, 40);
+    const arcoInfBe = crearTubo(puntosArco(R, zMaxB, R, 0, -Math.PI), matBase, false, 60);
+    const rectaIntBe = crearTubo([new THREE.Vector3(0, 0, zMaxA), new THREE.Vector3(0, 0, zMaxB)], matBase, false, 30);
+
+    // Tubo central único compartido (X=0, de zMinB a zMaxA)
+    const tramoCentral = crearTubo([new THREE.Vector3(0, 0, zMinB), new THREE.Vector3(0, 0, zMaxA)], matCentral, false, 40);
+
+    grupoN1.add(
+      arcoSupAl.malla, rectaIzqAl.malla, arcoInfAl.malla, rectaIntAl.malla,
+      arcoSupBe.malla, rectaDerBe.malla, arcoInfBe.malla, rectaIntBe.malla,
+      tramoCentral.malla
+    );
+
+    // Nodos de intersección
+    const nodoGeo = new THREE.SphereGeometry(RADIO_TUBO * 1.25, 18, 18);
+    const nodoMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.3 });
+    [new THREE.Vector3(0, 0, zMinB), new THREE.Vector3(0, 0, zMaxA)].forEach(pos => {
+      const n = new THREE.Mesh(nodoGeo, nodoMat);
+      n.position.copy(pos);
+      grupoN1.add(n);
+    });
+    scene.add(grupoN1);
+
+    // =========================================================
+    // 5. ANILLO VERDE N2 ADAPTADO A: ARCO SUPERIOR DE BE + ARCO INFERIOR DE AL
+    // =========================================================
+    // Las rectas diagonales verdes conectan los extremos del arco sup Be con los extremos del arco inf Al
+    const diagIzq = crearTubo([
+      new THREE.Vector3(-2 * R, 0, zMaxA), // Extremo izq arco inferior Al
+      new THREE.Vector3(0, 0, zMinB)       // Extremo izq arco superior Be
+    ], matVerde, false, 60);
+
+    const diagDer = crearTubo([
+      new THREE.Vector3(0, 0, zMaxA),      // Extremo der arco inferior Al
+      new THREE.Vector3(2 * R, 0, zMinB)   // Extremo der arco superior Be
+    ], matVerde, false, 60);
+
+    // Cuando N2 está separado (antes de fusionar) mostramos los dos arcos clonados en verde
+    const arcoSupBeVerde = crearTubo(puntosArco(R, zMinB, R, Math.PI, 0), matVerde, false, 60);
+    const arcoInfAlVerde = crearTubo(puntosArco(-R, zMaxA, R, Math.PI, 2 * Math.PI), matVerde, false, 60);
+
+    const grupoN2 = new THREE.Group();
+    grupoN2.add(diagIzq.malla, diagDer.malla, arcoSupBeVerde.malla, arcoInfAlVerde.malla);
+    grupoN2.position.y = ALTURA_N2_SEP; // Empieza elevado para que se vea el encaje al fusionar
+    scene.add(grupoN2);
+
+    let fusionado = false;
+    let targetY = ALTURA_N2_SEP;
+
+    // =========================================================
+    // 6. HILO DE ARIADNA (Recorrido máximo continuo sin repetir tramos)
+    // =========================================================
+    // Secuencia de puntos que recorre Al, Be, tubo central y las diagonales N2 en un solo trazo
+    const rutaAriadnaPts = [
+      ...puntosArco(-R, zMinA, R, 0, Math.PI),          // 1. Arco sup Al
+      new THREE.Vector3(-2 * R, 0, zMaxA),              // 2. Recta izq Al
+      ...puntosArco(-R, zMaxA, R, Math.PI, 2 * Math.PI),// 3. Arco inf Al
+      new THREE.Vector3(0, 0, zMinB),                   // 4. Tubo central único (sube)
+      ...puntosArco(R, zMinB, R, Math.PI, 0),           // 5. Arco sup Be
+      new THREE.Vector3(2 * R, 0, zMaxB),               // 6. Recta der Be
+      ...puntosArco(R, zMaxB, R, 0, -Math.PI),          // 7. Arco inf Be
+      new THREE.Vector3(0, 0, zMaxA),                   // 8. Recta int Be (sube a nodo inf)
+      new THREE.Vector3(2 * R, 0, zMinB),               // 9. Diagonal verde derecha (va a Be sup der)
+    ];
+
+    const curvaAriadna = new THREE.CatmullRomCurve3(rutaAriadnaPts, false, 'centripetal', 0.15);
+    const totalAriadnaLen = curvaAriadna.getLength();
+
+    // Esfera luminosa ("punta del hilo") y estela
+    const hiloGeo = new THREE.TubeGeometry(curvaAriadna, 400, 1.4, 8, false);
+    const hiloMat = new THREE.MeshBasicMaterial({ color: 0xfbbf24 });
+    const hiloMalla = new THREE.Mesh(hiloGeo, hiloMat);
+    hiloMalla.geometry.setDrawRange(0, 0);
+    hiloMalla.visible = false;
+    scene.add(hiloMalla);
+
+    const bolaAriadna = new THREE.Mesh(
+      new THREE.SphereGeometry(RADIO_TUBO * 0.9, 16, 16),
+      new THREE.MeshBasicMaterial({ color: 0xfef08a })
+    );
+    bolaAriadna.visible = false;
+    scene.add(bolaAriadna);
+
+    let animandoAriadna = false;
+    let progresoAriadna = 0;
+    const totalIndices = hiloGeo.index.count;
+
+    // =========================================================
+    // 7. ENCUADRE AUTOMÁTICO Y MÉTRICAS
+    // =========================================================
+    const box = new THREE.Box3().setFromObject(grupoN1);
+    const size = box.getSize(new THREE.Vector3());
+    const center = box.getCenter(new THREE.Vector3());
+    const maxDim = Math.max(size.x, size.y, size.z);
+    const fov = camera.fov * (Math.PI / 180);
+    const distOptima = (maxDim / (2 * Math.tan(fov / 2))) * 1.45;
+
+    function vista3D() {
+      camera.position.set(center.x + distOptima * 0.6, center.y + distOptima * 0.72, center.z + distOptima * 0.85);
+      controls.target.copy(center);
+      controls.update();
+    }
+    function vistaPlanta() {
+      camera.position.set(center.x, center.y + distOptima * 1.25, center.z + 0.01);
+      controls.target.copy(center);
+      controls.update();
+    }
+    vista3D();
+
+    const lenBaseLimpia =
+      arcoSupAl.len + rectaIzqAl.len + arcoInfAl.len + rectaIntAl.len +
+      arcoSupBe.len + rectaDerBe.len + arcoInfBe.len + rectaIntBe.len + tramoCentral.len;
+    const lenDiag = diagIzq.len + diagDer.len;
+
+    document.getElementById('datos').innerHTML = `
+      <div class="metrica">Base Al+Be (1 tubo central): <strong>${lenBaseLimpia.toFixed(1)} m</strong></div>
+      <div class="metrica">Diagonales N2 (Be sup ↔ Al inf): <strong>${lenDiag.toFixed(1)} m</strong></div>
+      <div class="metrica">Total estructura fusionada: <strong>${(lenBaseLimpia + lenDiag).toFixed(1)} m</strong></div>
+    `;
+
+    // Controles UI
+    const btn3D = document.getElementById('btn3D');
+    const btnPlanta = document.getElementById('btnPlanta');
+    const btnFusionar = document.getElementById('btnFusionar');
+    const btnAriadna = document.getElementById('btnAriadna');
+    const ariadnaInfo = document.getElementById('ariadna-info');
+
+    btn3D.onclick = () => {
+      btn3D.classList.add('activo');
+      btnPlanta.classList.remove('activo');
+      vista3D();
+    };
+    btnPlanta.onclick = () => {
+      btnPlanta.classList.add('activo');
+      btn3D.classList.remove('activo');
+      vistaPlanta();
+    };
+    btnFusionar.onclick = () => {
+      fusionado = !fusionado;
+      targetY = fusionado ? 0 : ALTURA_N2_SEP;
+      // Al fusionar, ocultamos los arcos verdes duplicados porque se funden con los de Al y Be
+      arcoSupBeVerde.malla.visible = !fusionado;
+      arcoInfAlVerde.malla.visible = !fusionado;
+      btnFusionar.classList.toggle('activo', fusionado);
+      btnFusionar.textContent = fusionado ? 'Separar N2' : 'Fusionar N2 (Verde)';
+    };
+    btnAriadna.onclick = () => {
+      if (!fusionado) btnFusionar.click(); // Fusiona automáticamente para recorrer la estructura
+      animandoAriadna = true;
+      progresoAriadna = 0;
+      hiloMalla.visible = true;
+      bolaAriadna.visible = true;
+      btnAriadna.classList.add('activo');
+    };
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    function animate() {
+      requestAnimationFrame(animate);
+
+      // Animación suave de fusión vertical de N2
+      grupoN2.position.y += (targetY - grupoN2.position.y) * 0.08;
+
+      // Animación del Hilo de Ariadna
+      if (animandoAriadna) {
+        progresoAriadna = Math.min(1, progresoAriadna + 0.0025);
+        const drawCount = Math.floor(progresoAriadna * totalIndices);
+        hiloGeo.setDrawRange(0, drawCount);
+        const pos = curvaAriadna.getPointAt(progresoAriadna);
+        bolaAriadna.position.copy(pos);
+        ariadnaInfo.textContent = `Hilo de Ariadna: ${(progresoAriadna * totalAriadnaLen).toFixed(1)} / ${totalAriadnaLen.toFixed(1)} m`;
+        if (progresoAriadna >= 1) {
+          animandoAriadna = false;
+          btnAriadna.classList.remove('activo');
+        }
+      }
+
+      controls.update();
+      renderer.render(scene, camera);
+    }
+    animate();
+  </script>
+</body>
+</html>
