@@ -1,0 +1,37 @@
+// Función rápida para crear un óvalo (estadio) en 3D
+function crearOvalo(largo, ancho, y, rotacionZ = 0, color = 0x8b4513) {
+  const radio = ancho / 2;
+  const recta = largo - ancho;
+  const puntos = [];
+  const pasos = 24;
+
+  // Semicírculo superior
+  for (let i = 0; i <= pasos; i++) {
+    const a = (i / pasos) * Math.PI;
+    puntos.push(new THREE.Vector3(Math.cos(a) * radio, y, -recta / 2 - Math.sin(a) * radio));
+  }
+  // Semicírculo inferior
+  for (let i = 0; i <= pasos; i++) {
+    const a = Math.PI + (i / pasos) * Math.PI;
+    puntos.push(new THREE.Vector3(Math.cos(a) * radio, y, recta / 2 - Math.sin(a) * radio));
+  }
+
+  const curva = new THREE.CatmullRomCurve3(puntos, true);
+  // Tubo de 8m de diámetro -> radio 4
+  const geo = new THREE.TubeGeometry(curva, 100, 4, 16, true);
+  const mat = new THREE.MeshStandardMaterial({ color, transparent: true, opacity: 0.75 });
+  const malla = new THREE.Mesh(geo, mat);
+  malla.rotation.y = rotacionZ;
+  return malla;
+}
+
+// Nivel base (marrón)
+const pistaIzq = crearOvalo(75, 20, 0, 0, 0x8b4513);
+pistaIzq.position.x = -10;
+const pistaDer = crearOvalo(75, 20, 0, 0, 0x8b4513);
+pistaDer.position.x = 10;
+
+// Nivel superior (verde) inclinado en diagonal
+const pistaVerde = crearOvalo(80, 20, 10, -0.45, 0x22c55e);
+
+scene.add(pistaIzq, pistaDer, pistaVerde);
